@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Anton.Utilities/Anton.Utilities.csproj" />
+    <Project Path="src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj" />
+    <Project Path="src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Anton.Utilities.Tests/Anton.Utilities.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.Parsing.Tests/Anton.Utilities.Parsing.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.DependencyInjection.Tests/Anton.Utilities.DependencyInjection.Tests.csproj" />
+  </Folder>
+</Solution>

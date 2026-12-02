@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.Parsing</PackageId>
+    <Description>Allocation-conscious text scanning and lexing utilities: SequenceReader and Lexer.</Description>
+    <PackageTags>utilities;parsing;lexer;sequencereader</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="../Anton.Utilities/Anton.Utilities.csproj" />
+    <InternalsVisibleTo Include="Anton.Utilities.Parsing.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Anton.Utilities/Anton.Utilities.csproj" />
+    <PackageReference Include="Verify" Version="25.3.1" />
+    <PackageReference Include="Verify.Xunit" Version="25.3.1" />
+
+    <Using Include="VerifyXunit" />
+    <Using Include="VerifyXunit.Verifier" Static="true" />
+  </ItemGroup>
+</Project>

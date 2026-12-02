@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj" />
+  </ItemGroup>
+</Project>

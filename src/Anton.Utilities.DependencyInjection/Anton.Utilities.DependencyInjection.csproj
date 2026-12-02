@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.DependencyInjection</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>Prototype Microsoft.Extensions.DependencyInjection registration helpers, generic reflection utilities, and ScopePlans.</Description>
+    <PackageTags>utilities;dependency-injection;di;scopeplans</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(MicrosoftExtensionsDependencyInjectionVersion)" />
+    <InternalsVisibleTo Include="Anton.Utilities.DependencyInjection.Tests" />
+  </ItemGroup>
+</Project>

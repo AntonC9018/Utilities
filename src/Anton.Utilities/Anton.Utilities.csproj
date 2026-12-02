@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities</PackageId>
+    <Description>Core C# helper utilities: bit arrays, enum tables, buffers, collections, text/path helpers, and System.Text.Json converters.</Description>
+    <PackageTags>utilities;bitarray;enum;collections;json</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Anton.Utilities.Tests" />
+  </ItemGroup>
+</Project>
