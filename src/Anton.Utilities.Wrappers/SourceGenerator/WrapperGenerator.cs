@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -39,7 +38,7 @@ public sealed class WrapperGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor UnsupportedWrapper = new(
         id: "AUW0004",
         title: "Unsupported wrapper declaration",
-        messageFormat: "Wrapper '{0}' cannot be nested or generic; wrappers must be top-level and non-generic",
+        messageFormat: "Wrapper '{0}' cannot be nested, generic, or file-local; wrappers must be top-level and non-generic",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -48,6 +47,22 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         id: "AUW0005",
         title: "Unsupported wrapper value type",
         messageFormat: "Wrapper value type '{0}' cannot be used with generated conversions",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor GeneratedMemberConflict = new(
+        id: "AUW0006",
+        title: "Generated member conflict",
+        messageFormat: "Type '{0}' declares a member that conflicts with a generated member",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor OptionalAccessibilityMismatch = new(
+        id: "AUW0007",
+        title: "Inconsistent generated accessibility",
+        messageFormat: "Optional type '{0}' cannot be more accessible than its wrapper",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -71,7 +86,6 @@ public sealed class WrapperGenerator : IIncrementalGenerator
     {
         var symbol = (INamedTypeSymbol) context.TargetSymbol;
         var declaration = (TypeDeclarationSyntax) context.TargetNode;
-        var constructor = symbol.InstanceConstructors.FirstOrDefault(IsValueConstructor);
         var declarations = symbol.DeclaringSyntaxReferences
             .Select(reference => reference.GetSyntax(cancellationToken))
             .OfType<TypeDeclarationSyntax>()
@@ -88,13 +102,43 @@ public sealed class WrapperGenerator : IIncrementalGenerator
                 symbol.Name));
         }
 
-        if (!IsValidWrapper(symbol, declaration, declarations, constructor))
+        if (!IsValidWrapper(symbol, declaration, declarations))
         {
             return WrapperInfo.Invalid(CreateDiagnostic(InvalidWrapper, declaration, symbol.Name));
         }
 
-        var valueType = constructor!.Parameters[0].Type;
-        if (valueType.SpecialType == SpecialType.System_Object || valueType.TypeKind == TypeKind.Interface)
+        if (declarations.Any(static candidate => candidate.Modifiers.Any(SyntaxKind.FileKeyword)))
+        {
+            return WrapperInfo.Invalid(CreateDiagnostic(UnsupportedWrapper, declaration, symbol.Name));
+        }
+
+        var positionalParameter = declarations
+            .OfType<RecordDeclarationSyntax>()
+            .Where(static record => record.ParameterList?.Parameters.Count == 1)
+            .SelectMany(static record => record.ParameterList!.Parameters)
+            .FirstOrDefault();
+        if (positionalParameter?.Identifier.ValueText != "Value")
+        {
+            return WrapperInfo.Invalid(CreateDiagnostic(InvalidWrapper, declaration, symbol.Name));
+        }
+        var valueParameter = positionalParameter is null
+            ? null
+            : context.SemanticModel.GetDeclaredSymbol(positionalParameter, cancellationToken);
+        var valueType = valueParameter?.Type;
+        var valuePropertyType = symbol
+            .GetMembers("Value")
+            .OfType<IPropertySymbol>()
+            .FirstOrDefault()?.Type;
+        if (valueType is null)
+        {
+            return WrapperInfo.Invalid(CreateDiagnostic(InvalidWrapper, declaration, symbol.Name));
+        }
+        if (!SymbolEqualityComparer.Default.Equals(valueType, valuePropertyType))
+        {
+            return WrapperInfo.Invalid(CreateDiagnostic(InvalidWrapper, declaration, symbol.Name));
+        }
+
+        if (IsUnsupportedValueType(valueType))
         {
             var unsupportedType = valueType.ToDisplayString();
             return WrapperInfo.Invalid(CreateDiagnostic(UnsupportedValueType, declaration, unsupportedType));
@@ -127,6 +171,22 @@ public sealed class WrapperGenerator : IIncrementalGenerator
                 cancellationToken: cancellationToken))
         {
             return WrapperInfo.Invalid(CreateDiagnostic(InvalidOptional, declaration, optionalType.Name));
+        }
+
+        if (optionalType is not null
+            && optionalType.DeclaredAccessibility == Accessibility.Public
+            && symbol.DeclaredAccessibility != Accessibility.Public)
+        {
+            return WrapperInfo.Invalid(CreateDiagnostic(
+                OptionalAccessibilityMismatch,
+                declaration,
+                optionalType.Name));
+        }
+
+        if (HasGeneratedMemberConflicts(wrapper: symbol, valueType: valueType, optionalType: optionalType))
+        {
+            var conflictType = optionalType?.Name ?? symbol.Name;
+            return WrapperInfo.Invalid(CreateDiagnostic(GeneratedMemberConflict, declaration, conflictType));
         }
 
         var wrapperSource = BuildWrapperSource(symbol, valueType);
@@ -200,31 +260,17 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         return builder.ToString();
     }
 
-    private static bool IsValueConstructor(IMethodSymbol candidate)
-    {
-        var hasOneParameter = candidate.Parameters.Length == 1;
-        if (candidate.IsStatic || !hasOneParameter)
-        {
-            return false;
-        }
-
-        if (candidate.Parameters[0].Name != "Value")
-        {
-            return false;
-        }
-
-        return true;
-    }
-
     private static bool IsValidWrapper(INamedTypeSymbol symbol, TypeDeclarationSyntax declaration,
-        TypeDeclarationSyntax[] declarations, IMethodSymbol? constructor)
+        TypeDeclarationSyntax[] declarations)
     {
         var isRecord = symbol.IsRecord;
         var isStruct = symbol.TypeKind == TypeKind.Struct;
         var isReadOnly = symbol.IsReadOnly;
         var isPartial = declarations.Length > 0 && declarations.All(IsPartial);
         var hasOnePositionalParameter = declarations.Any(HasOnePositionalParameter);
-        var hasValueConstructor = constructor is not null;
+        var hasValueParameter = declarations.OfType<RecordDeclarationSyntax>()
+            .SelectMany(static record => record.ParameterList?.Parameters ?? default)
+            .Any(static parameter => parameter.Identifier.ValueText == "Value");
 
         if (!isRecord)
         {
@@ -247,7 +293,7 @@ public sealed class WrapperGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (!hasValueConstructor)
+        if (!hasValueParameter)
         {
             return false;
         }
@@ -285,6 +331,8 @@ public sealed class WrapperGenerator : IIncrementalGenerator
                 "AUW0003" => InvalidSentinel,
                 "AUW0004" => UnsupportedWrapper,
                 "AUW0005" => UnsupportedValueType,
+                "AUW0006" => GeneratedMemberConflict,
+                "AUW0007" => OptionalAccessibilityMismatch,
                 _ => throw new InvalidOperationException("Unexpected diagnostic id."),
             };
             var descriptor = new DiagnosticDescriptor(
@@ -390,7 +438,8 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         var hasNoPrimaryConstructor = HasNoPrimaryConstructor(declarations);
         var isTopLevelNonGeneric = optionalType.ContainingType is null
             && optionalType.TypeParameters.Length == 0;
-        var hasConflicts = HasOptionalMemberConflicts(optionalType);
+        var isFileLocal = declarations.Any(static candidate =>
+            candidate.Modifiers.Any(SyntaxKind.FileKeyword));
         if (!isPartialRecord)
         {
             diagnosticName = optionalType.Name;
@@ -403,7 +452,7 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         {
             diagnosticName = optionalType.Name;
         }
-        else if (hasConflicts)
+        else if (isFileLocal)
         {
             diagnosticName = optionalType.Name;
         }
@@ -456,12 +505,259 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         return true;
     }
 
-    private static bool HasOptionalMemberConflicts(INamedTypeSymbol optionalType)
+    private static bool IsUnsupportedValueType(ITypeSymbol type)
     {
-        string[] generatedNames = ["Value", "HasValue", "Null", "ValueOrThrow", "TryGetValue", "ToString"];
-        return optionalType.GetMembers()
-            .Any(member => !member.IsImplicitlyDeclared
-                && generatedNames.Contains(member.Name, StringComparer.Ordinal));
+        if (type.SpecialType == SpecialType.System_Object)
+        {
+            return true;
+        }
+        if (type.SpecialType == SpecialType.System_ValueType)
+        {
+            return true;
+        }
+        if (type.SpecialType == SpecialType.System_Enum)
+        {
+            return true;
+        }
+        if (type.TypeKind is TypeKind.Interface or TypeKind.Pointer or TypeKind.FunctionPointer)
+        {
+            return true;
+        }
+        return false;
+    }
+
+    private static bool HasGeneratedMemberConflicts(
+        INamedTypeSymbol wrapper,
+        ITypeSymbol valueType,
+        INamedTypeSymbol? optionalType)
+    {
+        if (HasNonMethodMember(type: wrapper, name: "ToString")
+            || HasMethodConflictByNames(type: wrapper, name: "ToString", parameterTypeNames: []))
+        {
+            return true;
+        }
+        if (HasConversionConflict(
+                type: wrapper,
+                metadataName: "op_Explicit",
+                operandType: valueType,
+                returnType: wrapper))
+        {
+            return true;
+        }
+        if (HasConversionConflict(
+                type: wrapper,
+                metadataName: "op_Explicit",
+                operandType: wrapper,
+                returnType: valueType))
+        {
+            return true;
+        }
+
+        var isSpanFormattable = Implements(valueType, "System.ISpanFormattable");
+        var isFormattable = isSpanFormattable || Implements(valueType, "System.IFormattable");
+        if (isFormattable && HasMethodConflictByNames(
+                type: wrapper,
+                name: "ToString",
+                parameterTypeNames: ["string", "System.IFormatProvider"],
+                parameterRefKinds: [RefKind.None, RefKind.None]))
+        {
+            return true;
+        }
+        if (isSpanFormattable && HasMethodConflictByNames(
+                type: wrapper,
+                name: "TryFormat",
+                parameterTypeNames: ["System.Span<char>", "int", "System.ReadOnlySpan<char>", "System.IFormatProvider"],
+                parameterRefKinds: [RefKind.None, RefKind.Out, RefKind.None, RefKind.None]))
+        {
+            return true;
+        }
+
+        if (optionalType is null)
+        {
+            return false;
+        }
+
+        if (HasUserMember(optionalType, "Value"))
+        {
+            return true;
+        }
+        if (HasUserMember(optionalType, "HasValue"))
+        {
+            return true;
+        }
+        if (HasUserMember(optionalType, "Null"))
+        {
+            return true;
+        }
+        if (HasUserMember(optionalType, "ValueOrThrow"))
+        {
+            return true;
+        }
+        if (HasMethodConflictByTypes(
+                type: optionalType,
+                name: "TryGetValue",
+                parameterTypes: [wrapper],
+                parameterRefKinds: [RefKind.Out]))
+        {
+            return true;
+        }
+        if (HasNonMethodMember(type: optionalType, name: "ToString")
+            || HasMethodConflictByNames(type: optionalType, name: "ToString", parameterTypeNames: []))
+        {
+            return true;
+        }
+        if (HasConversionConflict(
+                type: optionalType,
+                metadataName: "op_Implicit",
+                operandType: wrapper,
+                returnType: optionalType))
+        {
+            return true;
+        }
+        if (HasConversionConflict(
+                type: optionalType,
+                metadataName: "op_Explicit",
+                operandType: optionalType,
+                returnType: wrapper))
+        {
+            return true;
+        }
+        if (HasConstructorConflict(type: optionalType, parameterType: valueType))
+        {
+            return true;
+        }
+        return false;
+    }
+
+    private static bool HasUserMember(INamedTypeSymbol type, string name)
+    {
+        foreach (var member in type.GetMembers(name))
+        {
+            if (!member.IsImplicitlyDeclared)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasNonMethodMember(INamedTypeSymbol type, string name)
+    {
+        foreach (var member in type.GetMembers(name))
+        {
+            if (!member.IsImplicitlyDeclared && member is not IMethodSymbol)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasMethodConflictByNames(
+        INamedTypeSymbol type,
+        string name,
+        IReadOnlyList<string> parameterTypeNames,
+        IReadOnlyList<RefKind>? parameterRefKinds = null)
+    {
+        foreach (var method in type.GetMembers(name).OfType<IMethodSymbol>())
+        {
+            if (method.IsImplicitlyDeclared || method.Parameters.Length != parameterTypeNames.Count)
+            {
+                continue;
+            }
+            bool matches = true;
+            for (int i = 0; i < method.Parameters.Length; i++)
+            {
+                if (method.Parameters[i].Type.ToDisplayString() != parameterTypeNames[i])
+                {
+                    matches = false;
+                    break;
+                }
+                if (parameterRefKinds is not null
+                    && method.Parameters[i].RefKind != parameterRefKinds[i])
+                {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasMethodConflictByTypes(
+        INamedTypeSymbol type,
+        string name,
+        IReadOnlyList<ITypeSymbol> parameterTypes,
+        IReadOnlyList<RefKind>? parameterRefKinds = null)
+    {
+        foreach (var method in type.GetMembers(name).OfType<IMethodSymbol>())
+        {
+            if (method.IsImplicitlyDeclared || method.Parameters.Length != parameterTypes.Count)
+            {
+                continue;
+            }
+            bool matches = true;
+            for (int i = 0; i < method.Parameters.Length; i++)
+            {
+                if (!SymbolEqualityComparer.Default.Equals(method.Parameters[i].Type, parameterTypes[i]))
+                {
+                    matches = false;
+                    break;
+                }
+                if (parameterRefKinds is not null
+                    && method.Parameters[i].RefKind != parameterRefKinds[i])
+                {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasConversionConflict(
+        INamedTypeSymbol type,
+        string metadataName,
+        ITypeSymbol operandType,
+        ITypeSymbol returnType)
+    {
+        foreach (var method in type.GetMembers(metadataName).OfType<IMethodSymbol>())
+        {
+            if (method.IsImplicitlyDeclared || method.Parameters.Length != 1)
+            {
+                continue;
+            }
+            if (SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, operandType)
+                && SymbolEqualityComparer.Default.Equals(method.ReturnType, returnType))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasConstructorConflict(INamedTypeSymbol type, ITypeSymbol parameterType)
+    {
+        foreach (var method in type.InstanceConstructors)
+        {
+            if (method.IsImplicitlyDeclared || method.Parameters.Length != 1)
+            {
+                continue;
+            }
+            if (SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, parameterType))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool IsOptionalTypeReused(
@@ -594,8 +890,7 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         {
             return """
                     public string ToString(string? format, global::System.IFormatProvider? formatProvider) => ((global::System.IFormattable) Value).ToString(format, formatProvider) ?? string.Empty;
-                    public bool TryFormat(global::System.Span<char> destination, out int charsWritten, global::System.ReadOnlySpan<char> format, global::System.IFormatProvider? provider) => TryFormatValue(Value, destination, out charsWritten, format, provider);
-                    private static bool TryFormatValue<T>(T value, global::System.Span<char> destination, out int charsWritten, global::System.ReadOnlySpan<char> format, global::System.IFormatProvider? provider) where T : global::System.ISpanFormattable => value.TryFormat(destination, out charsWritten, format, provider);
+                    public bool TryFormat(global::System.Span<char> destination, out int charsWritten, global::System.ReadOnlySpan<char> format, global::System.IFormatProvider? provider) => ((global::System.ISpanFormattable) Value).TryFormat(destination, out charsWritten, format, provider);
                 """;
         }
         if (formattingInterface.IndexOf("IFormattable", StringComparison.Ordinal) >= 0)
@@ -609,37 +904,12 @@ public sealed class WrapperGenerator : IIncrementalGenerator
 
     private static string GetTypeName(ITypeSymbol type)
     {
-        var formatOptions = SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
-            | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers;
-        var format = SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(formatOptions);
-        var displayName = type.ToDisplayString(format);
-        return Regex.Replace(
-            input: displayName,
-            pattern: @"\b[A-Za-z_]\w*\b",
-            evaluator: match => EscapeDisplayIdentifier(match, displayName));
-    }
-
-    private static string EscapeDisplayIdentifier(Match match, string displayName)
-    {
-        if (match.Value == "global")
-        {
-            int suffixStart = match.Index + match.Length;
-            if (suffixStart < displayName.Length
-                && displayName.Substring(startIndex: suffixStart)
-                    .StartsWith("::", StringComparison.Ordinal))
-            {
-                return match.Value;
-            }
-        }
-
-        if (match.Value is "bool" or "byte" or "sbyte" or "char" or "decimal" or "double"
-            or "float" or "int" or "uint" or "long" or "ulong" or "short" or "ushort"
-            or "object" or "string" or "void")
-        {
-            return match.Value;
-        }
-
-        return EscapeIdentifier(match.Value);
+        var formatOptions = SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions
+            | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
+            | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
+            | SymbolDisplayMiscellaneousOptions.UseSpecialTypes;
+        var format = SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(formatOptions);
+        return type.ToDisplayString(format);
     }
 
     private static string EscapeIdentifier(string name)

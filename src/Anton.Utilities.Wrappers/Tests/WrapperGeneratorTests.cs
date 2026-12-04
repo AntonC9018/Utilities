@@ -83,7 +83,7 @@ public sealed class WrapperGeneratorTests
 
         Assert.Empty(output.Diagnostics);
         Assert.Empty(output.CompilationErrors);
-        Assert.Contains(expectedSubstring: "TryFormatValue(Value", actualString: output.Source);
+        Assert.Contains(expectedSubstring: "ISpanFormattable) Value).TryFormat", actualString: output.Source);
     }
 
     [Fact]
@@ -107,6 +107,74 @@ public sealed class WrapperGeneratorTests
     }
 
     [Fact]
+    public void FormatsNativeDynamicAndKeywordValueTypes()
+    {
+        var output = Run($"{AttributeSource}\nusing System.Collections.Generic; public readonly struct @class {{ }} [Wrapper] public readonly partial record struct Native(nint Value); [Wrapper] public readonly partial record struct NativeUnsigned(nuint Value); [Wrapper] public readonly partial record struct DynamicList(List<dynamic> Value); [Wrapper] public readonly partial record struct Keyword(@class Value);");
+
+        Assert.Empty(output.Diagnostics);
+        Assert.True(output.CompilationErrors.IsEmpty, output.Source);
+        Assert.Contains(expectedSubstring: "operator nint", actualString: output.Source);
+        Assert.Contains(expectedSubstring: "operator nuint", actualString: output.Source);
+        Assert.Contains(expectedSubstring: "global::System.Collections.Generic.List<dynamic>", actualString: output.Source);
+        Assert.Contains(expectedSubstring: "operator global::@class", actualString: output.Source);
+    }
+
+    [Fact]
+    public void UsesOnlyThePrimaryConstructorParameterNamedValue()
+    {
+        var output = Run($"{AttributeSource}\n[Wrapper] public readonly partial record struct Bad(int Other) {{ public Bad(string Value) : this(0) {{ }} }}");
+
+        Assert.Contains(output.Diagnostics, diagnostic => diagnostic.Id == "AUW0001");
+        Assert.Empty(output.Source);
+    }
+
+    [Theory]
+    [InlineData("System.ValueType")]
+    [InlineData("System.Enum")]
+    public void RejectsBaseTypesUnsupportedByGeneratedConversions(string valueType)
+    {
+        var output = Run($"{AttributeSource}\n[Wrapper] public readonly partial record struct Bad({valueType} Value);");
+
+        Assert.Contains(output.Diagnostics, diagnostic => diagnostic.Id == "AUW0005");
+    }
+
+    [Theory]
+    [InlineData("int*")]
+    [InlineData("delegate*<void>")]
+    public void RejectsUnsafePointerValueTypes(string valueType)
+    {
+        var output = Run($"{AttributeSource}\n[Wrapper] public unsafe readonly partial record struct Bad({valueType} Value);");
+
+        Assert.Contains(output.Diagnostics, diagnostic => diagnostic.Id == "AUW0005");
+    }
+
+    [Fact]
+    public void RejectsFileLocalWrappers()
+    {
+        var output = Run($"{AttributeSource}\n[Wrapper] file readonly partial record struct Local(int Value);");
+
+        Assert.Contains(output.Diagnostics, diagnostic => diagnostic.Id == "AUW0004");
+    }
+
+    [Fact]
+    public void RejectsFileLocalOptionalTypes()
+    {
+        var output = Run($"{AttributeSource}\n[Wrapper(OptionalType = typeof(LocalOptional))] public readonly partial record struct Value(int Value); file readonly partial record struct LocalOptional;");
+
+        Assert.Contains(output.Diagnostics, diagnostic => diagnostic.Id == "AUW0002");
+    }
+
+    [Fact]
+    public void RejectsGeneratedSignatureConflictsAndAccessibilityMismatch()
+    {
+        var conflicts = Run($"{AttributeSource}\n[Wrapper] public readonly partial record struct Bad(int Value) {{ public static explicit operator Bad(int value) => new(value); }}");
+        var accessibility = Run($"{AttributeSource}\n[Wrapper(OptionalType = typeof(PublicOptional))] internal readonly partial record struct InternalValue(int Value); public readonly partial record struct PublicOptional;");
+
+        Assert.Contains(conflicts.Diagnostics, diagnostic => diagnostic.Id == "AUW0006");
+        Assert.Contains(accessibility.Diagnostics, diagnostic => diagnostic.Id == "AUW0007");
+    }
+
+    [Fact]
     public void SameNamedWrappersInDifferentNamespaces_GetUniqueHintNames()
     {
         var output = Run($"{AttributeSource}\nnamespace A {{ [Wrapper] public readonly partial record struct Id(int Value); }} namespace B {{ [Wrapper] public readonly partial record struct Id(int Value); }}");
@@ -119,7 +187,7 @@ public sealed class WrapperGeneratorTests
     [Theory]
     [InlineData("[Wrapper] public record struct Bad(int Value);", "AUW0001")]
     [InlineData("[Wrapper] public readonly partial record struct Bad(int First, int Second);", "AUW0001")]
-    [InlineData("[Wrapper(OptionalType = typeof(OptionalBad))] public readonly partial record struct Good(int Value); public readonly partial record struct OptionalBad { public int HasValue { get; } }", "AUW0002")]
+    [InlineData("[Wrapper(OptionalType = typeof(OptionalBad))] public readonly partial record struct Good(int Value); public readonly partial record struct OptionalBad { public int HasValue { get; } }", "AUW0006")]
     [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value); public readonly partial record struct OptionalBad;", "AUW0003")]
     [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value) { internal const string Missing = \"x\"; } public readonly partial record struct OptionalBad;", "AUW0003")]
     [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value) { private const int Missing = -1; } public readonly partial record struct OptionalBad;", "AUW0003")]
@@ -196,6 +264,7 @@ public sealed class WrapperGeneratorTests
     {
         var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
             .WithNullableContextOptions(NullableContextOptions.Enable)
+            .WithAllowUnsafe(true)
             .WithGeneralDiagnosticOption(ReportDiagnostic.Error);
         return CSharpCompilation.Create(
             assemblyName: "GeneratorTests",
