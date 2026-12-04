@@ -13,6 +13,8 @@ Reusable C# helper libraries targeting `net10.0`.
 - **`Anton.Utilities.DependencyInjection`** *(prerelease prototype)* —
   `Microsoft.Extensions.DependencyInjection` registration helpers, generic reflection helpers, and
   `ScopePlans`. Depends only on `Microsoft.Extensions.DependencyInjection`.
+- **`Anton.Utilities.Wrappers`** — a source generator for strongly typed wrappers and optional
+  wrappers around single values.
 
 ## Development
 
