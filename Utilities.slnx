@@ -12,5 +12,6 @@
     <Project Path="tests/Anton.Utilities.Tests/Anton.Utilities.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.Parsing.Tests/Anton.Utilities.Parsing.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.DependencyInjection.Tests/Anton.Utilities.DependencyInjection.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.RichText.Tests/Anton.Utilities.RichText.Tests.csproj" />
   </Folder>
 </Solution>

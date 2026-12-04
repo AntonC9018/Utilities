@@ -1,0 +1,247 @@
+using static Anton.Utilities.RichText.RichTextFactory;
+
+namespace Anton.Utilities.RichText.Tests;
+
+public sealed class RichTextCoreTests
+{
+    private static Key<List<IRichTextNode?>> RecordedSiblingKey => new(new("siblingsList"));
+
+    [Fact]
+    public void SiblingTest()
+    {
+        var before = Text("before");
+        var bold = Bold("bold");
+        var after = Text("after");
+        var str = Create($"{before}{bold}{after}");
+
+        var c = new VisitationContextData();
+        c.AddSiblingTracking();
+        c.Add(RecordedSiblingKey, new());
+
+        var map = RichTextVisitorDefaults.CreateBuilder()
+            .AddSiblingTracking()
+            .WrapUnhandled()
+            .IgnoreUnhandled()
+            .Each(static next => (node, visitor) =>
+            {
+                var sibling = visitor.Data.GetSibling();
+                var recorded = visitor.Data.Get(RecordedSiblingKey);
+                recorded.Add(sibling);
+                next(node, visitor);
+            })
+            .Build();
+
+        map.CreateVisitor(c).Visit(str);
+
+        var recorded = c.Get(RecordedSiblingKey);
+        Assert.Collection(
+            recorded,
+            n0 => Assert.Null(n0),
+            n1 => Assert.Same(expected: bold, actual: n1),
+            n2 => Assert.Same(expected: after, actual: n2),
+            n3 => Assert.Null(n3));
+    }
+
+    [Fact]
+    public void SiblingTest_NestedContainersPreserveParentSibling()
+    {
+        var first = Bold("first");
+        var second = Italic("second");
+        var inner = Create($"{first}{second}");
+        var trailing = Text("trailing");
+        var root = Create($"{inner}{trailing}");
+
+        var context = new VisitationContextData();
+        context.AddSiblingTracking();
+        context.Add(RecordedSiblingKey, new());
+
+        var map = RichTextVisitorDefaults.CreateBuilder()
+            .AddSiblingTracking()
+            .WrapUnhandled()
+            .IgnoreUnhandled()
+            .Each(static next => (node, visitor) =>
+            {
+                visitor.Data.Get(RecordedSiblingKey).Add(visitor.Data.GetSibling());
+                next(node, visitor);
+            })
+            .Build();
+
+        map.CreateVisitor(context).Visit(root);
+
+        var recorded = context.Get(RecordedSiblingKey);
+        Assert.Collection(
+            recorded,
+            n0 => Assert.Null(n0),
+            n1 => Assert.Same(expected: trailing, actual: n1),
+            n2 => Assert.Same(expected: second, actual: n2),
+            n3 => Assert.Null(n3),
+            n4 => Assert.Null(n4));
+    }
+
+    [Fact]
+    public void BuilderAndInterpolatedHandler_ConstructExpectedAst()
+    {
+        var empty = Create($"");
+        Assert.Same(expected: RichText.Empty, actual: empty);
+
+        var single = Create($"plain");
+        var plain = Assert.IsType<PlainText>(single);
+        Assert.Equal(expected: "plain", actual: plain.Text);
+
+        var singleNode = Create($"{Bold("only")}");
+        var bold = Assert.IsType<StyledText>(singleNode);
+        Assert.Equal(expected: StyleFlags.Bold, actual: bold.Style);
+        Assert.Equal(expected: "only", actual: bold.Text);
+
+        var link = Href("https://example.com")
+            .Text($"docs {Italic("v2")}");
+        var combined = Create($"Item {42}: {Code("x")} -> {link}");
+        var rt = Assert.IsType<RichText>(combined);
+        Assert.Equal(expected: 6, actual: rt.Items.Length);
+        Assert.Equal(expected: "Item 42: x -> docs v2", actual: rt.ToString());
+    }
+
+    [Fact]
+    public void MultilineCode_SupportsOptionalLanguageTag()
+    {
+        var untagged = MultilineCode("echo ok");
+        Assert.Null(untagged.Language);
+        Assert.Equal(expected: "echo ok", actual: untagged.Code);
+
+        var tagged = MultilineCode(code: "var x = 1;", language: "csharp");
+        Assert.Equal(expected: "csharp", actual: tagged.Language);
+        Assert.Equal(expected: "var x = 1;", actual: tagged.Code);
+    }
+
+    [Fact]
+    public void VisitationContextData_ReportsAccurateInvariantViolationMessages()
+    {
+        var key = new Key<int>(new("SampleKey"));
+        var data = new VisitationContextData();
+
+        var getMissing = Assert.Throws<VisitationContextKeyNotFoundException>(() => data.Get(key));
+        Assert.Equal(expected: key.Value, actual: getMissing.Key);
+        Assert.Equal(expected: VisitationContextKeyOperation.Get, actual: getMissing.Operation);
+        Assert.Contains(expectedSubstring: "get", actualString: getMissing.Message);
+        Assert.Contains(expectedSubstring: "SampleKey", actualString: getMissing.Message);
+
+        var resetMissing = Assert.Throws<VisitationContextKeyNotFoundException>(() => data.Reset(key, 10));
+        Assert.Equal(expected: key.Value, actual: resetMissing.Key);
+        Assert.Equal(expected: VisitationContextKeyOperation.Reset, actual: resetMissing.Operation);
+        Assert.Contains(expectedSubstring: "reset", actualString: resetMissing.Message);
+        Assert.Contains(expectedSubstring: "SampleKey", actualString: resetMissing.Message);
+
+        data.Add(key, 1);
+        var addDuplicate = Assert.Throws<VisitationContextKeyAlreadyAddedException>(() => data.Add(key, 2));
+        Assert.Equal(expected: key.Value, actual: addDuplicate.Key);
+        Assert.Contains(expectedSubstring: "already been added", actualString: addDuplicate.Message);
+        Assert.Contains(expectedSubstring: "SampleKey", actualString: addDuplicate.Message);
+    }
+
+    [Fact]
+    public void VisitationMapBuilder_CopyDoesNotShareMutableHandlers()
+    {
+        var original = RichTextVisitorDefaults.CreateBuilder()
+            .Override<Href>(next => (node, visitor) =>
+            {
+                visitor.GetOutput().Append("orig:");
+                next(node, visitor);
+            })
+            .DefaultDoNothing<PlainText>();
+
+        var copied = original.Copy()
+            .Override<Href>(next => (node, visitor) =>
+            {
+                visitor.GetOutput().Append("copy:");
+                next(node, visitor);
+            });
+
+        var origMap = original.Build();
+        var copyMap = copied.Build();
+
+        var link = Href("https://example.com")
+            .Text("x");
+
+        var origVisitor = origMap.CreateVisitor();
+        origVisitor.AddOutput();
+        origVisitor.Visit(link);
+
+        var copyVisitor = copyMap.CreateVisitor();
+        copyVisitor.AddOutput();
+        copyVisitor.Visit(link);
+
+        Assert.Equal(expected: "orig:", actual: origVisitor.GetOutput().ToString());
+        Assert.Equal(expected: "copy:orig:", actual: copyVisitor.GetOutput().ToString());
+    }
+
+    [Fact]
+    public void NullNodeAndInvalidUrl_ThrowStandardArgumentExceptions()
+    {
+        var map = RichTextVisitorDefaults.CreateBuilder()
+            .Build();
+        var visitor = map.CreateVisitor();
+
+        Assert.Throws<ArgumentNullException>(() => visitor.Visit(null!));
+
+        var countingVisitor = new CountingStructVisitor();
+        Assert.Throws<ArgumentNullException>(() => ((IRichTextNode) null!).Accept(ref countingVisitor));
+
+        Assert.Throws<ArgumentNullException>(() => Bold(null!));
+        Assert.Throws<ArgumentNullException>(() => Text(null!));
+        Assert.Throws<ArgumentNullException>(() => MultilineCode(null!));
+
+        var badUrl = Assert.Throws<InvalidRichTextUrlException>(() => Href("not-a-valid-url")
+            .Text("link"));
+        Assert.Equal(expected: "not-a-valid-url", actual: badUrl.Url);
+    }
+
+    [Fact]
+    public void StructVisitor_DispatchesAllBuiltInNodesAndRejectsUnknown()
+    {
+        var link = Href("https://example.com")
+            .Text("c");
+        var doc = Create($"a{Bold("b")}{link}{MultilineCode("d")}");
+        var visitor = new CountingStructVisitor();
+        doc.Accept(ref visitor);
+
+        Assert.Equal(expected: 2, actual: visitor.PlainCount);
+        Assert.Equal(expected: 1, actual: visitor.StyledCount);
+        Assert.Equal(expected: 1, actual: visitor.HrefCount);
+        Assert.Equal(expected: 1, actual: visitor.RichTextCount);
+        Assert.Equal(expected: 1, actual: visitor.CodeBlockCount);
+
+        var unknown = new CustomRichTextNode();
+        var ex = Assert.Throws<UnhandledRichTextNodeException>(() => unknown.Accept(ref visitor));
+        Assert.Equal(expected: typeof(CustomRichTextNode), actual: ex.NodeType);
+    }
+
+    private struct CountingStructVisitor : IRichTextVisitor
+    {
+        public int PlainCount;
+        public int StyledCount;
+        public int HrefCount;
+        public int RichTextCount;
+        public int CodeBlockCount;
+
+        public void VisitPlainText(PlainText node) => PlainCount++;
+        public void VisitStyledText(StyledText node) => StyledCount++;
+        public void VisitHref(Href node)
+        {
+            HrefCount++;
+            node.Text.Accept(ref this);
+        }
+
+        public void VisitRichText(RichText node)
+        {
+            RichTextCount++;
+            foreach (var item in node.Items)
+            {
+                item.Accept(ref this);
+            }
+        }
+
+        public void VisitMultilineCodeBlock(MultilineCodeBlock node) => CodeBlockCount++;
+    }
+
+    private sealed class CustomRichTextNode : IRichTextNode;
+}
