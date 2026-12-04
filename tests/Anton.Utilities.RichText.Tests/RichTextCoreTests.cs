@@ -79,6 +79,43 @@ public sealed class RichTextCoreTests
     }
 
     [Fact]
+    public void SiblingTracking_DisposesChildEnumeratorWhenInitialMoveNextThrows()
+    {
+        using var children = new ThrowingEnumerator();
+        var map = RichTextVisitorDefaults.CreateBuilder()
+            .Children<RichText>(_ => children)
+            .AddSiblingTracking()
+            .WrapUnhandled()
+            .IgnoreUnhandled()
+            .Build();
+        var context = new VisitationContextData();
+        context.AddSiblingTracking();
+
+        var visitor = map.CreateVisitor(context);
+        var root = new RichText
+        {
+            Items = [Text("root")],
+        };
+        Assert.Throws<InvalidOperationException>(() => visitor.Visit(root));
+        Assert.True(condition: children.Disposed);
+    }
+
+    private sealed class ThrowingEnumerator : IEnumerator<IRichTextNode>
+    {
+        public bool Disposed { get; private set; }
+
+        public IRichTextNode Current => throw new InvalidOperationException();
+
+        object System.Collections.IEnumerator.Current => Current;
+
+        public bool MoveNext() => throw new InvalidOperationException();
+
+        public void Reset() => throw new InvalidOperationException();
+
+        public void Dispose() => Disposed = true;
+    }
+
+    [Fact]
     public void BuilderAndInterpolatedHandler_ConstructExpectedAst()
     {
         var empty = Create($"");
