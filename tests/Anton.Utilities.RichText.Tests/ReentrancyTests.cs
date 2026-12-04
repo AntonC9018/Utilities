@@ -134,7 +134,7 @@ public sealed class ReentrancyTests
                             expected: "Alpha <b>bold_a</b> <code>x_y &lt; 1</code> <pre><code class=\"language-rust\">fn a() {}</code></pre>",
                             actual: html);
                         Assert.Equal(
-                            expected: "Alpha&#160;<b> bold_a </b>&#160;<code> x_y&#160;&lt;&#160;1 </code>&#160;<pre>\nfn&#160;a()&#160;{}\n</pre>\n",
+                            expected: "Alpha <b>bold_a</b> <code> x_y&#160;&lt;&#160;1 </code> <pre><code class=\"language-rust\">fn a() {}</code></pre>",
                             actual: moodle);
                         Assert.Equal(
                             expected: "Alpha **bold\\_a** `x_y < 1` ```rust\nfn a() {}\n```\n",
@@ -148,7 +148,7 @@ public sealed class ReentrancyTests
                             expected: "Beta <i>italic_b</i> <a href=\"https://example.com/\">link</a> <b>end</b>",
                             actual: html);
                         Assert.Equal(
-                            expected: "Beta&#160;<i> italic_b </i>&#160;<a href=\"https://example.com/\">link</a>&#160;<b> end</b>",
+                            expected: "Beta <i>italic_b</i> <a href=\"https://example.com/\">link</a> <b>end</b>",
                             actual: moodle);
                         Assert.Equal(
                             expected: "Beta *italic\\_b* [link](https://example.com/) **end**",

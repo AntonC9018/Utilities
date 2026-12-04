@@ -11,7 +11,7 @@ public sealed class DocxConverterTests
     {
         var str = Create($"{Bold("bold")}{Italic("italic")}{Caps("caps")}{Code("code")}{Formula("formula")}");
 
-        var result = str.ToDocxRunsXml(new());
+        var result = str.ToDocxRunsXml(new DocxConverterOptions());
 
         Assert.Contains(expectedSubstring: "<w:b />", actualString: result);
         Assert.Contains(expectedSubstring: "<w:i />", actualString: result);
@@ -47,7 +47,7 @@ public sealed class DocxConverterTests
     }
 
     [Fact]
-    public void MultilineCodeBlock_UsesConfigurableCodeBlockStyleIdAndEmitsLineBreaks()
+    public void MultilineCodeBlock_UsesConfigurableCharacterStyleIdAndEmitsLineBreaks()
     {
         var block = MultilineCode(
             code: "int x = 1;\nint y = 2;",
@@ -61,13 +61,13 @@ public sealed class DocxConverterTests
 
         var customXml = block.ToDocxRunsXml(new DocxConverterOptions
         {
-            CodeBlockStyleId = "CustomListingStyle",
+            CodeBlockCharacterStyleId = "CustomListingCharStyle",
         });
-        Assert.Contains(expectedSubstring: "<w:rStyle w:val=\"CustomListingStyle\" />", actualString: customXml);
+        Assert.Contains(expectedSubstring: "<w:rStyle w:val=\"CustomListingCharStyle\" />", actualString: customXml);
 
         var unstyledXml = block.ToDocxRunsXml(new DocxConverterOptions
         {
-            CodeBlockStyleId = null,
+            CodeBlockCharacterStyleId = null,
         });
         Assert.DoesNotContain(expectedSubstring: "<w:rStyle", actualString: unstyledXml);
         Assert.DoesNotContain(expectedSubstring: "<w:rPr", actualString: unstyledXml);
@@ -76,9 +76,9 @@ public sealed class DocxConverterTests
     [Fact]
     public void InlineCodeStyleId_IsConfigurable()
     {
-        Assert.Equal(expected: new DocxConverterOptions(), actual: default(DocxConverterOptions));
-        Assert.Equal(expected: "InlineCodeChar", actual: default(DocxConverterOptions).InlineCodeStyleId);
-        Assert.Equal(expected: "CodeBlock", actual: default(DocxConverterOptions).CodeBlockStyleId);
+        Assert.Equal(expected: "InlineCodeChar", actual: DocxConverterOptions.Default.InlineCodeStyleId);
+        Assert.Equal(expected: "CodeBlock", actual: DocxConverterOptions.Default.CodeBlockCharacterStyleId);
+        Assert.Equal(expected: DocxConverterOptions.Default, actual: new DocxConverterOptions());
 
         var code = Code("x");
 

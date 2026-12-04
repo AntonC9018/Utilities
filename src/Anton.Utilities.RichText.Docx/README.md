@@ -2,8 +2,11 @@
 
 DOCX OOXML run converter for `Anton.Utilities.RichText` nodes (`ToDocxRunsXml`),
 emitting WordprocessingML `<w:r>` fragments (or `<w:p>`-wrapped runs) with configurable
-inline-code and code-block style IDs and `<w:br />` line breaks without external OOXML
-dependencies.
+inline-code and code-block character style IDs and `<w:br />` line breaks without external OOXML
+dependencies. `CodeBlockCharacterStyleId` supplies the style applied through `<w:rStyle>` to
+multiline code runs, so it must identify a character style or a linked style with a character
+style component. Set it to `null` to omit the style. `DocxConverterOptions.Default` uses
+`InlineCodeChar` and `CodeBlock`.
 
 ## Example
 

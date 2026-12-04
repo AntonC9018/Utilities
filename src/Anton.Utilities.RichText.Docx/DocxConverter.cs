@@ -4,53 +4,18 @@ using System.Xml;
 
 namespace Anton.Utilities.RichText.Docx;
 
-public readonly record struct DocxConverterOptions
+public sealed record DocxConverterOptions
 {
     public const string DefaultInlineCodeStyleId = "InlineCodeChar";
-    public const string DefaultCodeBlockStyleId = "CodeBlock";
+    public const string DefaultCodeBlockCharacterStyleId = "CodeBlock";
 
-    private readonly bool _hasCustomInlineCodeStyleId;
-    private readonly string? _inlineCodeStyleId;
-    private readonly bool _hasCustomCodeBlockStyleId;
-    private readonly string? _codeBlockStyleId;
+    public static DocxConverterOptions Default { get; } = new();
 
     public bool WrapInParagraph { get; init; }
 
-    public string? InlineCodeStyleId
-    {
-        get => _hasCustomInlineCodeStyleId ? _inlineCodeStyleId : DefaultInlineCodeStyleId;
-        init
-        {
-            if (string.Equals(a: value, b: DefaultInlineCodeStyleId, StringComparison.Ordinal))
-            {
-                _hasCustomInlineCodeStyleId = false;
-                _inlineCodeStyleId = null;
-            }
-            else
-            {
-                _hasCustomInlineCodeStyleId = true;
-                _inlineCodeStyleId = value;
-            }
-        }
-    }
+    public string? InlineCodeStyleId { get; init; } = DefaultInlineCodeStyleId;
 
-    public string? CodeBlockStyleId
-    {
-        get => _hasCustomCodeBlockStyleId ? _codeBlockStyleId : DefaultCodeBlockStyleId;
-        init
-        {
-            if (string.Equals(a: value, b: DefaultCodeBlockStyleId, StringComparison.Ordinal))
-            {
-                _hasCustomCodeBlockStyleId = false;
-                _codeBlockStyleId = null;
-            }
-            else
-            {
-                _hasCustomCodeBlockStyleId = true;
-                _codeBlockStyleId = value;
-            }
-        }
-    }
+    public string? CodeBlockCharacterStyleId { get; init; } = DefaultCodeBlockCharacterStyleId;
 }
 
 public static class DocxConverter
@@ -68,11 +33,19 @@ public static class DocxConverter
 
     public static void ToDocxRunsXml(
         this IRichTextNode richText,
+        StringBuilder sb)
+    {
+        ToDocxRunsXml(richText, sb, DocxConverterOptions.Default);
+    }
+
+    public static void ToDocxRunsXml(
+        this IRichTextNode richText,
         StringBuilder sb,
-        DocxConverterOptions options = default)
+        DocxConverterOptions options)
     {
         ArgumentNullException.ThrowIfNull(richText);
         ArgumentNullException.ThrowIfNull(sb);
+        ArgumentNullException.ThrowIfNull(options);
 
         using var xmlWriter = XmlWriter.Create(sb, FragmentWriterSettings);
         if (options.WrapInParagraph)
@@ -92,10 +65,17 @@ public static class DocxConverter
     }
 
     public static string ToDocxRunsXml(
+        this IRichTextNode richText)
+    {
+        return ToDocxRunsXml(richText, DocxConverterOptions.Default);
+    }
+
+    public static string ToDocxRunsXml(
         this IRichTextNode richText,
-        DocxConverterOptions options = default)
+        DocxConverterOptions options)
     {
         ArgumentNullException.ThrowIfNull(richText);
+        ArgumentNullException.ThrowIfNull(options);
         var sb = new StringBuilder();
         ToDocxRunsXml(richText, sb, options);
         return sb.ToString();
@@ -145,10 +125,10 @@ public static class DocxConverter
             }
 
             WriteWordStartElement(_writer, "r");
-            if (!string.IsNullOrEmpty(_options.CodeBlockStyleId))
+            if (!string.IsNullOrEmpty(_options.CodeBlockCharacterStyleId))
             {
                 WriteWordStartElement(_writer, "rPr");
-                WriteWordElementWithVal(_writer, localName: "rStyle", val: _options.CodeBlockStyleId);
+                WriteWordElementWithVal(_writer, localName: "rStyle", val: _options.CodeBlockCharacterStyleId);
                 _writer.WriteEndElement();
             }
 

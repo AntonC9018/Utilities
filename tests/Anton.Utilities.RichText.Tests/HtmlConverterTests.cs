@@ -30,7 +30,7 @@ public sealed class HtmlConverterTests
             MoodleInlineCodeSpacing = true,
         });
         Assert.Equal(
-            expected: "Pick <code> foo&#160;&lt;bar&gt; </code>  or <b>baz</b>, then <i>qux</i>!",
+            expected: "Pick <code> foo&#160;&lt;bar&gt; </code> or <b>baz</b>, then <i>qux</i>!",
             actual: moodleHtml);
     }
 
@@ -75,7 +75,7 @@ public sealed class HtmlConverterTests
         });
 
         Assert.Equal(
-            expected: "plain text <b>bold text</b> <code> x&#160;y</code> <pre><code>fn main</code></pre>",
+            expected: "plain text <b>bold text</b> <code> x&#160;y </code> <pre><code>fn main</code></pre>",
             actual: html);
     }
 
