@@ -190,7 +190,7 @@ def main():
     for package_id, name, package_bytes in verified:
         path = directory / name
         path.write_bytes(package_bytes)
-        package_version, package_commit = package_metadata(path, package_id)
+        package_version, package_commit = package_metadata(path, package_id, expected_versions=expected_versions)
         require(package_version == expected_versions[package_id], f"Nuspec version mismatch for {package_id}")
         require(package_commit == commit, f"Nuspec commit mismatch for {package_id}")
 

@@ -14,7 +14,14 @@ from zipfile import ZipFile
 BUILD_DIRECTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BUILD_DIRECTORY))
 import prepare_release
-from package_artifact import PACKAGES, PROPS_PATH
+from package_artifact import (
+    EXPECTED_DEPENDENCIES,
+    PACKAGES,
+    PROPS_PATH,
+    WRAPPERS_PACKAGE_ID,
+    package_metadata,
+    required_package_files,
+)
 from prepare_release import select_artifact, valid_run, verify_archive
 
 
@@ -36,9 +43,8 @@ class ReleaseGuardTests(unittest.TestCase):
             "head_repository": {"id": 123},
         }
         self.expected_versions = {
-            "Anton.Utilities": "0.1.0",
-            "Anton.Utilities.Parsing": "0.1.0",
-            "Anton.Utilities.DependencyInjection": "0.1.0-preview.1",
+            package_id: "0.2.0-preview.1" if package_id == "Anton.Utilities.DependencyInjection" else "0.2.0"
+            for package_id, _ in PACKAGES
         }
         self.packages = {
             package_id: f"tested bytes for {package_id}".encode()
@@ -50,7 +56,7 @@ class ReleaseGuardTests(unittest.TestCase):
             "commit": self.commit,
             "run_id": 789,
             "run_attempt": 2,
-            "release_version": "0.1.0",
+            "release_version": "0.2.0",
             "packages": [
                 {
                     "package_id": package_id,
@@ -98,7 +104,7 @@ class ReleaseGuardTests(unittest.TestCase):
             self.repository,
             self.run,
             self.commit,
-            "0.1.0",
+            "0.2.0",
             self.expected_versions,
         )
 
@@ -165,7 +171,7 @@ class ReleaseGuardTests(unittest.TestCase):
             "commit": "c" * 40,
             "run_id": 999,
             "run_attempt": 1,
-            "release_version": "0.2.0",
+            "release_version": "0.3.0",
         }
         for key, value in top_mutations.items():
             with self.subTest(key=key):
@@ -175,7 +181,7 @@ class ReleaseGuardTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.verify(data, artifact)
 
-        for key, value in {"package_id": "Other.Package", "version": "0.2.0", "file": "../injected.nupkg"}.items():
+        for key, value in {"package_id": "Other.Package", "version": "0.3.0", "file": "../injected.nupkg"}.items():
             with self.subTest(entry_key=key):
                 manifest = copy.deepcopy(self.manifest)
                 manifest["packages"][0][key] = value
@@ -196,12 +202,34 @@ class ReleaseGuardTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.verify(data, artifact)
 
-    def _build_fixture_nupkg(self, package_id, version):
-        deps_xml = ""
-        if package_id == "Anton.Utilities.Parsing":
-            deps_xml = '<dependencies><group targetFramework="net10.0"><dependency id="Anton.Utilities" version="0.1.0" /></group></dependencies>'
-        elif package_id == "Anton.Utilities.DependencyInjection":
-            deps_xml = '<dependencies><group targetFramework="net10.0"><dependency id="Microsoft.Extensions.DependencyInjection" version="10.0.1" /></group></dependencies>'
+    def _build_fixture_nupkg(
+        self,
+        package_id,
+        version,
+        *,
+        dependencies=None,
+        dependency_versions=None,
+        files=None,
+        omit_files=(),
+    ):
+        dep_ids = EXPECTED_DEPENDENCIES[package_id] if dependencies is None else dependencies
+        dep_items = []
+        for dep_id in sorted(dep_ids):
+            if dependency_versions and dep_id in dependency_versions:
+                dep_version = dependency_versions[dep_id]
+            elif dep_id == "Microsoft.Extensions.DependencyInjection":
+                dep_version = "10.0.1"
+            else:
+                dep_version = self.expected_versions[dep_id]
+            dep_items.append(f'<dependency id="{dep_id}" version="{dep_version}" />')
+        target_framework = ".NETStandard2.0" if package_id == WRAPPERS_PACKAGE_ID else "net10.0"
+        deps_xml = (
+            f'<dependencies><group targetFramework="{target_framework}">{"".join(dep_items)}</group></dependencies>'
+            if dep_items
+            else f'<dependencies><group targetFramework="{target_framework}" /></dependencies>'
+        )
+        package_files = set(required_package_files(package_id)) if files is None else set(files)
+        package_files -= set(omit_files)
         stream = BytesIO()
         with ZipFile(stream, "w") as package:
             spec_xml = f'''
@@ -214,11 +242,11 @@ class ReleaseGuardTests(unittest.TestCase):
   </metadata>
 </package>'''
             package.writestr(f"{package_id}.nuspec", spec_xml)
-            package.writestr(f"lib/net10.0/{package_id}.dll", b"fixture")
-            package.writestr("README.md", b"# Readme")
+            for entry in sorted(package_files):
+                package.writestr(entry, b"fixture")
         return stream.getvalue()
 
-    def invoke_release(self, tag="v0.1.0", ancestor=True, runs=None, event_commit=None):
+    def invoke_release(self, tag="v0.2.0", ancestor=True, runs=None, event_commit=None):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             event = root / "event.json"
@@ -250,7 +278,7 @@ class ReleaseGuardTests(unittest.TestCase):
                 if arguments[0] == "show":
                     spec = arguments[1]
                     if spec == f"{self.commit}:{PROPS_PATH}":
-                        return "<Project><PropertyGroup><VersionPrefix>0.1.0</VersionPrefix></PropertyGroup></Project>"
+                        return "<Project><PropertyGroup><VersionPrefix>0.2.0</VersionPrefix></PropertyGroup></Project>"
                     if spec.endswith("Anton.Utilities.DependencyInjection.csproj"):
                         return "<Project><PropertyGroup><VersionSuffix>preview.1</VersionSuffix></PropertyGroup></Project>"
                     return "<Project><PropertyGroup /></Project>"
@@ -290,11 +318,78 @@ class ReleaseGuardTests(unittest.TestCase):
 
     def test_release_rejects_source_tag_version_mismatch(self):
         with self.assertRaisesRegex(ValueError, "tag does not match"):
-            self.invoke_release(tag="v0.2.0")
+            self.invoke_release(tag="v0.3.0")
 
     def test_release_rejects_missing_successful_push_ci(self):
         with self.assertRaisesRegex(ValueError, "No successful main push"):
             self.invoke_release(runs=[])
+
+    def test_package_metadata_validates_all_eight_packages_and_rejects_drift(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for package_id, _ in PACKAGES:
+                path = root / f"{package_id}.nupkg"
+                path.write_bytes(self._build_fixture_nupkg(package_id, self.expected_versions[package_id]))
+                version, commit = package_metadata(path, package_id, expected_versions=self.expected_versions)
+                self.assertEqual(self.expected_versions[package_id], version)
+                self.assertEqual(self.commit, commit)
+
+            coding_rules = root / "leaks-coding-rules.nupkg"
+            coding_rules.write_bytes(
+                self._build_fixture_nupkg(
+                    "Anton.Utilities",
+                    "0.2.0",
+                    dependencies={"Anton.CodingRules"},
+                    dependency_versions={"Anton.CodingRules": "0.2.0"},
+                )
+            )
+            with self.assertRaisesRegex(ValueError, "Anton.CodingRules"):
+                package_metadata(coding_rules, "Anton.Utilities")
+
+            wrong_deps = root / "wrong-richtext-deps.nupkg"
+            wrong_deps.write_bytes(
+                self._build_fixture_nupkg("Anton.Utilities.RichText.Html", "0.2.0", dependencies=set())
+            )
+            with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
+                package_metadata(wrong_deps, "Anton.Utilities.RichText.Html")
+
+            stale_dep_version = root / "stale-dep-version.nupkg"
+            stale_dep_version.write_bytes(
+                self._build_fixture_nupkg(
+                    "Anton.Utilities.RichText.Markdown",
+                    "0.2.0",
+                    dependency_versions={"Anton.Utilities.RichText": "0.1.0"},
+                )
+            )
+            with self.assertRaisesRegex(ValueError, "dependency version"):
+                package_metadata(
+                    stale_dep_version,
+                    "Anton.Utilities.RichText.Markdown",
+                    expected_versions=self.expected_versions,
+                )
+
+            for omitted in (
+                "analyzers/dotnet/cs/Wrappers.SourceGenerator.dll",
+                "lib/netstandard2.0/Wrappers.Shared.dll",
+                "README.md",
+            ):
+                missing_file = root / f"wrappers-missing-{Path(omitted).name}.nupkg"
+                missing_file.write_bytes(
+                    self._build_fixture_nupkg(WRAPPERS_PACKAGE_ID, "0.2.0", omit_files=(omitted,))
+                )
+                with self.subTest(omitted=omitted), self.assertRaisesRegex(ValueError, "Missing required package files"):
+                    package_metadata(missing_file, WRAPPERS_PACKAGE_ID)
+
+            wrong_lib = root / "wrappers-with-net10-lib.nupkg"
+            wrong_lib.write_bytes(
+                self._build_fixture_nupkg(
+                    WRAPPERS_PACKAGE_ID,
+                    "0.2.0",
+                    files=required_package_files(WRAPPERS_PACKAGE_ID) | {"lib/net10.0/Anton.Utilities.Wrappers.dll"},
+                )
+            )
+            with self.assertRaisesRegex(ValueError, "lib/net10.0"):
+                package_metadata(wrong_lib, WRAPPERS_PACKAGE_ID)
 
 
 if __name__ == "__main__":
