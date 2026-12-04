@@ -371,7 +371,34 @@ public sealed class VisitationContextData
     private readonly List<Entry> _values = new();
     public VisitationAction Action { get; set; }
 
-    public void Clear() => _values.Clear();
+    public void Clear()
+    {
+        _values.Clear();
+        Action = VisitationAction.Recurse;
+    }
+
+    private int _visitDepth;
+
+    internal bool BeginVisit()
+    {
+        bool isRootVisit = _visitDepth == 0;
+        if (isRootVisit)
+        {
+            Action = VisitationAction.Recurse;
+        }
+        _visitDepth++;
+        return isRootVisit;
+    }
+
+    internal void EndVisit(bool isRootVisit)
+    {
+        _visitDepth--;
+        Debug.Assert(_visitDepth >= 0);
+        if (isRootVisit)
+        {
+            Debug.Assert(_visitDepth == 0);
+        }
+    }
 
     public void Set<T>(Key<T> key, T value)
     {
@@ -390,7 +417,11 @@ public sealed class VisitationContextData
 
         var created = factory();
         ref object? checkAgain = ref GetRef(key.Value, out bool addedByFactory);
-        Debug.Assert(!addedByFactory, $"Factory for key '{key.Value.Value}' must not reentrantly add the same key.");
+        if (addedByFactory)
+        {
+            throw new InvalidOperationException(
+                "A GetOrAdd factory must not reentrantly add the same key.");
+        }
         _ = ref checkAgain;
         AddRef(key.Value) = created;
         return created;
@@ -497,9 +528,17 @@ public readonly struct RichTextVisitor
     {
         ArgumentNullException.ThrowIfNull(node);
         Debug.Assert(_visitationMap is not null, "RichTextVisitor must be created with a RichTextVisitationMap.");
-        var type = node.GetType();
-        var handler = _visitationMap.GetHandler(type);
-        handler(node, this);
+        bool isRootVisit = Data.BeginVisit();
+        try
+        {
+            var type = node.GetType();
+            var handler = _visitationMap.GetHandler(type);
+            handler(node, this);
+        }
+        finally
+        {
+            Data.EndVisit(isRootVisit);
+        }
     }
 
     public IEnumerator<IRichTextNode> GetChildren(IRichTextNode node)

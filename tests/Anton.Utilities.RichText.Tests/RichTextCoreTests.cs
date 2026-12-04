@@ -139,6 +139,65 @@ public sealed class RichTextCoreTests
     }
 
     [Fact]
+    public void DefaultBuilderCanBuildAndAddNodes()
+    {
+        RichTextBuilder builder = default;
+        Assert.Same(expected: RichText.Empty, actual: builder.Build());
+
+        builder.Add(Text("value"));
+        Assert.Equal(expected: "value", actual: builder.Build().ToString());
+    }
+
+    [Fact]
+    public void InterpolatedHandlerSupportsFormatAndAlignment()
+    {
+        var value = Create($"{12.5m:N2}|{42,5}|{42,-5:N0}");
+
+        Assert.Equal(expected: "12.50|   42|42   ", actual: value.ToString());
+    }
+
+    [Fact]
+    public void ReentrantGetOrAddFactoryThrowsWithoutDuplicatingTheKey()
+    {
+        var key = new Key<int>(new("factory"));
+        var data = new VisitationContextData();
+
+        int Factory()
+        {
+            data.Add(key, 1);
+            return 2;
+        }
+
+        Assert.Throws<InvalidOperationException>(() => data.GetOrAdd(key, Factory));
+        Assert.Equal(expected: 1, actual: data.Get(key));
+    }
+
+    [Fact]
+    public void ReusedVisitorResetsStopActionAtEachRootTraversalAndClear()
+    {
+        int plainTextVisits = 0;
+        var map = RichTextVisitorDefaults.CreateBuilder()
+            .Override<PlainText>(next => (node, visitor) =>
+            {
+                plainTextVisits++;
+                visitor.Data.Action = VisitationAction.Stop;
+                next(node, visitor);
+            })
+            .Default<RichText>()
+            .Build();
+        var visitor = map.CreateVisitor();
+        var root = Create($"{Text("one")}{Text("two")}");
+
+        visitor.Visit(root);
+        visitor.Visit(root);
+        Assert.Equal(expected: 2, actual: plainTextVisits);
+
+        visitor.Data.Action = VisitationAction.Stop;
+        visitor.Data.Clear();
+        Assert.Equal(expected: VisitationAction.Recurse, actual: visitor.Data.Action);
+    }
+
+    [Fact]
     public void MultilineCode_SupportsOptionalLanguageTag()
     {
         var untagged = MultilineCode("echo ok");

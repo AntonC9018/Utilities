@@ -209,9 +209,9 @@ public static class RichTextFactory
     }
 }
 
-public readonly struct RichTextBuilder
+public struct RichTextBuilder
 {
-    private readonly ImmutableArray<IRichTextNode>.Builder _builder;
+    private ImmutableArray<IRichTextNode>.Builder? _builder;
 
     public RichTextBuilder()
         : this(0)
@@ -227,14 +227,12 @@ public readonly struct RichTextBuilder
     public void Add(IRichTextNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        Debug.Assert(_builder is not null, "RichTextBuilder must be initialized via a constructor.");
-        _builder.Add(node);
+        EnsureBuilder().Add(node);
     }
 
     public IRichTextNode Build()
     {
-        Debug.Assert(_builder is not null, "RichTextBuilder must be initialized via a constructor.");
-        if (_builder.Count == 0)
+        if (_builder is null || _builder.Count == 0)
         {
             return RichText.Empty;
         }
@@ -250,6 +248,11 @@ public readonly struct RichTextBuilder
         {
             Items = _builder.DrainToImmutable(),
         };
+    }
+
+    private ImmutableArray<IRichTextNode>.Builder EnsureBuilder()
+    {
+        return _builder ??= ImmutableArray.CreateBuilder<IRichTextNode>();
     }
 }
 
@@ -314,6 +317,71 @@ public readonly struct RichTextInterpolatedStringHandler
             : value?.ToString();
         AppendFormatted(text);
     }
+
+    #pragma warning disable CR1001 // These overloads are required by interpolated string handlers.
+    public void AppendFormatted<T>(T value, string? format)
+    {
+        AppendFormatted(FormatValue(value, format), alignment: 0);
+    }
+
+    public void AppendFormatted<T>(T value, int alignment)
+    {
+        AppendFormatted(FormatValue(value, format: null), alignment);
+    }
+
+    public void AppendFormatted<T>(T value, int alignment, string? format)
+    {
+        AppendFormatted(FormatValue(value, format), alignment);
+    }
+
+    private void AppendFormatted(string? text, int alignment)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        long padding = Math.Abs((long) alignment) - text.Length;
+        if (padding > 0 && alignment > 0)
+        {
+            text = $"{new string(' ', checked((int) padding))}{text}";
+        }
+        else if (padding > 0)
+        {
+            text += new string(' ', checked((int) padding));
+        }
+
+        AppendFormatted(text);
+    }
+
+    private static string? FormatValue<T>(T value, string? format)
+    {
+        if (value is IRichTextNode node)
+        {
+            var text = node.ToString();
+            if (text is null)
+            {
+                return string.Empty;
+            }
+            return text;
+        }
+
+        if (value is IFormattable formattable)
+        {
+            return formattable.ToString(format, CultureInfo.InvariantCulture);
+        }
+        if (value is null)
+        {
+            return null;
+        }
+        var fallbackText = value.ToString();
+        if (fallbackText is null)
+        {
+            return null;
+        }
+        return fallbackText;
+    }
+    #pragma warning restore CR1001
 
     public IRichTextNode Build() => _builder.Build();
 }
