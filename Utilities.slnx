@@ -5,6 +5,7 @@
     <Project Path="src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj" />
     <Project Path="src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj" />
     <Project Path="src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj" />
+    <Project Path="src/Anton.Utilities.RichText.Markdown/Anton.Utilities.RichText.Markdown.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Anton.Utilities.Tests/Anton.Utilities.Tests.csproj" />
