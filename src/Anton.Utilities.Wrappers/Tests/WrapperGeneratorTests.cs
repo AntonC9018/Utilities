@@ -96,6 +96,17 @@ public sealed class WrapperGeneratorTests
     }
 
     [Fact]
+    public void Escapes_keyword_identifiers_in_generated_sources()
+    {
+        var output = Run($"{AttributeSource}\n[Wrapper(OptionalType = typeof(@event), NullSentinelMember = nameof(@default))] public readonly partial record struct @class(int Value) {{ internal const int @default = -1; }} public readonly partial record struct @event;");
+
+        Assert.Empty(output.Diagnostics);
+        Assert.True(output.CompilationErrors.IsEmpty, output.Source);
+        Assert.Contains(expectedSubstring: "record struct @class", actualString: output.Source);
+        Assert.Contains(expectedSubstring: "record struct @event", actualString: output.Source);
+    }
+
+    [Fact]
     public void SameNamedWrappersInDifferentNamespaces_GetUniqueHintNames()
     {
         var output = Run($"{AttributeSource}\nnamespace A {{ [Wrapper] public readonly partial record struct Id(int Value); }} namespace B {{ [Wrapper] public readonly partial record struct Id(int Value); }}");

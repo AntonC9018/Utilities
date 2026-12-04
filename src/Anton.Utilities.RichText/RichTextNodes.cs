@@ -39,7 +39,7 @@ public sealed class Href : IRichTextNode
         init
         {
             ArgumentNullException.ThrowIfNull(value);
-            if (value.Scheme is not ("http" or "https" or "mailto"))
+            if (!value.IsAbsoluteUri || value.Scheme is not ("http" or "https" or "mailto"))
             {
                 throw new ArgumentException(
                     message: "Only http, https, and mailto URLs are allowed.",

@@ -48,6 +48,10 @@ public static class MarkdownConverter
             {
                 leading = CountBoundaryWhitespace(text: node.Text, leading: true);
                 trailing = CountBoundaryWhitespace(text: node.Text, leading: false);
+                if (leading + trailing > node.Text.Length)
+                {
+                    trailing = node.Text.Length - leading;
+                }
             }
             if (leading > 0)
             {
@@ -123,7 +127,11 @@ public static class MarkdownConverter
                         combined.Append(next.Text);
                         i++;
                     }
-                    AppendInlineCode(_sb, combined.ToString());
+                    VisitStyledText(new StyledText
+                    {
+                        Text = combined.ToString(),
+                        Style = first.Style,
+                    });
                     continue;
                 }
                 item.Accept(ref this);

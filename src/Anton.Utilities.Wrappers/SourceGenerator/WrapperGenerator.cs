@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -508,7 +509,7 @@ public sealed class WrapperGenerator : IIncrementalGenerator
             ? string.Empty
             : $"namespace {wrapper.ContainingNamespace.ToDisplayString()};";
         var wrapperName = EscapeIdentifier(wrapper.Name);
-        var wrapperType = wrapper.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var wrapperType = GetTypeName(wrapper);
         var valueTypeName = GetTypeName(valueType);
         var wrapperAccessibility = GetAccessibility(wrapper);
         var formattingInterface = GetFormattingInterface(valueType);
@@ -533,9 +534,9 @@ public sealed class WrapperGenerator : IIncrementalGenerator
     private static string BuildOptionalSource(INamedTypeSymbol wrapper, INamedTypeSymbol optionalType,
         string valueTypeName, bool valueTypeIsReference, ISymbol? sentinel)
     {
-        var wrapperType = wrapper.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var wrapperType = GetTypeName(wrapper);
         var optionalName = EscapeIdentifier(optionalType.Name);
-        var optionalTypeName = optionalType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var optionalTypeName = GetTypeName(optionalType);
         var accessibility = GetAccessibility(optionalType);
         var namespaceDeclaration = optionalType.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
@@ -608,9 +609,37 @@ public sealed class WrapperGenerator : IIncrementalGenerator
 
     private static string GetTypeName(ITypeSymbol type)
     {
-        return type.ToDisplayString(
-            SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(
-                SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier));
+        var formatOptions = SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
+            | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers;
+        var format = SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(formatOptions);
+        var displayName = type.ToDisplayString(format);
+        return Regex.Replace(
+            input: displayName,
+            pattern: @"\b[A-Za-z_]\w*\b",
+            evaluator: match => EscapeDisplayIdentifier(match, displayName));
+    }
+
+    private static string EscapeDisplayIdentifier(Match match, string displayName)
+    {
+        if (match.Value == "global")
+        {
+            int suffixStart = match.Index + match.Length;
+            if (suffixStart < displayName.Length
+                && displayName.Substring(startIndex: suffixStart)
+                    .StartsWith("::", StringComparison.Ordinal))
+            {
+                return match.Value;
+            }
+        }
+
+        if (match.Value is "bool" or "byte" or "sbyte" or "char" or "decimal" or "double"
+            or "float" or "int" or "uint" or "long" or "ulong" or "short" or "ushort"
+            or "object" or "string" or "void")
+        {
+            return match.Value;
+        }
+
+        return EscapeIdentifier(match.Value);
     }
 
     private static string EscapeIdentifier(string name)

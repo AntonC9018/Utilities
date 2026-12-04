@@ -100,4 +100,16 @@ public sealed class HtmlConverterTests
     {
         Assert.Throws<ArgumentException>(() => Href(url).Text("unsafe"));
     }
+
+    [Fact]
+    public void Href_AcceptsMailtoAndRejectsRelativeUris()
+    {
+        Assert.Equal(
+            expected: "<a href=\"mailto:user@example.com\">email</a>",
+            actual: Href("mailto:user@example.com")
+                .Text("email")
+                .ToHtmlString());
+        Assert.Throws<ArgumentException>(
+            () => Href(new Uri("relative", UriKind.Relative)).Text("bad"));
+    }
 }
