@@ -6,6 +6,7 @@
     <Project Path="src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj" />
     <Project Path="src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj" />
     <Project Path="src/Anton.Utilities.RichText.Markdown/Anton.Utilities.RichText.Markdown.csproj" />
+    <Project Path="src/Anton.Utilities.RichText.Docx/Anton.Utilities.RichText.Docx.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Anton.Utilities.Tests/Anton.Utilities.Tests.csproj" />

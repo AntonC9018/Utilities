@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.RichText.Docx</PackageId>
+    <Description>DOCX OOXML run XML converter for Anton.Utilities.RichText AST nodes.</Description>
+    <PackageTags>utilities;richtext;docx;ooxml;xml</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="../Anton.Utilities.RichText/Anton.Utilities.RichText.csproj" />
+    <InternalsVisibleTo Include="Anton.Utilities.RichText.Tests" />
+  </ItemGroup>
+</Project>
