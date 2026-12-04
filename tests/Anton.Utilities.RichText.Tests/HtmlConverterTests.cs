@@ -30,7 +30,7 @@ public sealed class HtmlConverterTests
             MoodleInlineCodeSpacing = true,
         });
         Assert.Equal(
-            expected: "Pick&#160;<code> foo&#160;&lt;bar&gt; </code>&#160;or&#160;<b> baz</b>,&#160;then&#160;<i> qux</i>!",
+            expected: "Pick <code> foo&#160;&lt;bar&gt; </code>  or <b>baz</b>, then <i>qux</i>!",
             actual: moodleHtml);
     }
 
@@ -47,7 +47,7 @@ public sealed class HtmlConverterTests
             MoodleInlineCodeSpacing = true,
         });
         Assert.Equal(
-            expected: "<b> first </b><i> second </i><code> third</code>",
+            expected: "<b>first</b><i>second</i><code> third</code>",
             actual: adjacentMoodle);
 
         var withSeparatorAndEmpty = Create($"{Bold("first")}{Italic(", second")}{Code("")}{Text(".")}");
@@ -60,8 +60,23 @@ public sealed class HtmlConverterTests
             MoodleInlineCodeSpacing = true,
         });
         Assert.Equal(
-            expected: "<b> first</b><i> ,&#160;second</i><code> </code>.",
+            expected: "<b>first</b><i>, second</i><code> </code>.",
             actual: withSeparatorMoodle);
+    }
+
+    [Fact]
+    public void MoodleSpacing_OnlyChangesInlineCodeAndFormulaRuns()
+    {
+        var content = Create($"plain text {Bold("bold text")} {Formula("x y")} {MultilineCode("fn main")}");
+
+        var html = content.ToHtmlString(new HtmlConverterOptions
+        {
+            MoodleInlineCodeSpacing = true,
+        });
+
+        Assert.Equal(
+            expected: "plain text <b>bold text</b> <code> x&#160;y</code> <pre><code>fn main</code></pre>",
+            actual: html);
     }
 
     [Fact]

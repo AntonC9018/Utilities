@@ -60,7 +60,7 @@ public static class HtmlConverter
 
         public void VisitPlainText(PlainText node)
         {
-            AppendEncodedText(node.Text);
+            AppendEncodedText(node.Text, useMoodleSpacing: false);
         }
 
         public void VisitStyledText(StyledText node)
@@ -76,15 +76,16 @@ public static class HtmlConverter
                 }
             }
 
-            if (_moodleInlineCodeSpacing && style != StyleFlags.None)
+            var isInlineCode = (style & (StyleFlags.Code | StyleFlags.Formula)) != 0;
+            if (_moodleInlineCodeSpacing && isInlineCode)
             {
                 _sb.Append(' ');
             }
 
-            AppendEncodedText(node.Text);
+            AppendEncodedText(node.Text, useMoodleSpacing: isInlineCode);
 
             if (_moodleInlineCodeSpacing
-                && style != StyleFlags.None
+                && isInlineCode
                 && _nextSibling is { } sibling)
             {
                 if (CheckStartsWithSeparator(sibling) == SeparatorCheckResult.NonSeparator)
@@ -154,14 +155,6 @@ public static class HtmlConverter
 
         public void VisitMultilineCodeBlock(MultilineCodeBlock node)
         {
-            if (_moodleInlineCodeSpacing)
-            {
-                _sb.Append("<pre>\n");
-                AppendEncodedText(node.Code);
-                _sb.Append("\n</pre>\n");
-                return;
-            }
-
             _sb.Append("<pre><code");
             if (!string.IsNullOrWhiteSpace(node.Language))
             {
@@ -177,9 +170,9 @@ public static class HtmlConverter
             _sb.Append("</code></pre>");
         }
 
-        private void AppendEncodedText(string text)
+        private void AppendEncodedText(string text, bool useMoodleSpacing)
         {
-            if (!_moodleInlineCodeSpacing)
+            if (!_moodleInlineCodeSpacing || !useMoodleSpacing)
             {
                 _sb.Append(WebUtility.HtmlEncode(text));
                 return;
