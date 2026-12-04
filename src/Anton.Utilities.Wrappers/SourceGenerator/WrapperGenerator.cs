@@ -43,6 +43,14 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor UnsupportedValueType = new(
+        id: "AUW0005",
+        title: "Unsupported wrapper value type",
+        messageFormat: "Wrapper value type '{0}' cannot be used with generated conversions",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var wrappers = context.SyntaxProvider.ForAttributeWithMetadataName(
@@ -85,6 +93,11 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         }
 
         var valueType = constructor!.Parameters[0].Type;
+        if (valueType.SpecialType == SpecialType.System_Object || valueType.TypeKind == TypeKind.Interface)
+        {
+            var unsupportedType = valueType.ToDisplayString();
+            return WrapperInfo.Invalid(CreateDiagnostic(UnsupportedValueType, declaration, unsupportedType));
+        }
         var sentinel = FindSentinel(symbol, sentinelName, valueType);
         if (sentinelName is not null && sentinel is null)
         {
@@ -105,6 +118,16 @@ public sealed class WrapperGenerator : IIncrementalGenerator
             return WrapperInfo.Invalid(diagnostic);
         }
 
+        if (optionalType is not null
+            && IsOptionalTypeReused(
+                compilation: context.SemanticModel.Compilation,
+                wrapper: symbol,
+                optionalType: optionalType,
+                cancellationToken: cancellationToken))
+        {
+            return WrapperInfo.Invalid(CreateDiagnostic(InvalidOptional, declaration, optionalType.Name));
+        }
+
         var wrapperSource = BuildWrapperSource(symbol, valueType);
         var wrapperTypeHintName = GetHintTypeName(symbol);
         var wrapperHintName = $"{wrapperTypeHintName}.Wrapper.g.cs";
@@ -112,11 +135,12 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         string? optionalHintName = null;
         if (optionalType is not null)
         {
-            var valueTypeName = valueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var valueTypeName = GetTypeName(valueType);
             optionalSource = BuildOptionalSource(
                 wrapper: symbol,
                 optionalType: optionalType,
                 valueTypeName: valueTypeName,
+                valueTypeIsReference: valueType.IsReferenceType,
                 sentinel: sentinel);
             var optionalTypeHintName = GetHintTypeName(optionalType);
             optionalHintName = $"{optionalTypeHintName}.OptionalWrapper.g.cs";
@@ -198,7 +222,7 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         var isStruct = symbol.TypeKind == TypeKind.Struct;
         var isReadOnly = symbol.IsReadOnly;
         var isPartial = declarations.Length > 0 && declarations.All(IsPartial);
-        var hasOnePositionalParameter = HasOnePositionalParameter(declaration);
+        var hasOnePositionalParameter = declarations.Any(HasOnePositionalParameter);
         var hasValueConstructor = constructor is not null;
 
         if (!isRecord)
@@ -259,6 +283,7 @@ public sealed class WrapperGenerator : IIncrementalGenerator
                 "AUW0002" => InvalidOptional,
                 "AUW0003" => InvalidSentinel,
                 "AUW0004" => UnsupportedWrapper,
+                "AUW0005" => UnsupportedValueType,
                 _ => throw new InvalidOperationException("Unexpected diagnostic id."),
             };
             var descriptor = new DiagnosticDescriptor(
@@ -321,14 +346,26 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         var memberType = member switch
         {
             IFieldSymbol field => field.Type,
-            IPropertySymbol property => property.Type,
+            IPropertySymbol propertySymbol => propertySymbol.Type,
             _ => null,
         };
-        var isStaticFieldOrProperty = member.IsStatic && member is IFieldSymbol or IPropertySymbol;
+        var stableField = member is IFieldSymbol { IsConst: true } or IFieldSymbol { IsReadOnly: true };
+        var stableProperty = member is IPropertySymbol
+        {
+            IsReadOnly: true,
+            GetMethod: { IsStatic: true },
+        };
+        var isStaticFieldOrProperty = member.IsStatic && (stableField || stableProperty);
         var hasMatchingType = SymbolEqualityComparer.Default.Equals(memberType, valueType);
         var isAccessible = member.DeclaredAccessibility is Accessibility.Public
             or Accessibility.Internal
             or Accessibility.ProtectedOrInternal;
+        if (member is IPropertySymbol property)
+        {
+            isAccessible &= property.GetMethod?.DeclaredAccessibility is Accessibility.Public
+                or Accessibility.Internal
+                or Accessibility.ProtectedOrInternal;
+        }
 
         return isStaticFieldOrProperty && hasMatchingType && isAccessible;
     }
@@ -426,14 +463,53 @@ public sealed class WrapperGenerator : IIncrementalGenerator
                 && generatedNames.Contains(member.Name, StringComparer.Ordinal));
     }
 
+    private static bool IsOptionalTypeReused(
+        Compilation compilation,
+        INamedTypeSymbol wrapper,
+        INamedTypeSymbol optionalType,
+        CancellationToken cancellationToken)
+    {
+        foreach (var syntaxTree in compilation.SyntaxTrees)
+        {
+            var root = syntaxTree.GetRoot(cancellationToken);
+            var semanticModel = compilation.GetSemanticModel(syntaxTree);
+            foreach (var declaration in root.DescendantNodes()
+                .OfType<TypeDeclarationSyntax>())
+            {
+                if (semanticModel.GetDeclaredSymbol(declaration, cancellationToken)
+                    is not INamedTypeSymbol candidate
+                    || SymbolEqualityComparer.Default.Equals(candidate, wrapper))
+                {
+                    continue;
+                }
+
+                foreach (var attribute in candidate.GetAttributes())
+                {
+                    if (attribute.AttributeClass?.ToDisplayString() != AttributeName)
+                    {
+                        continue;
+                    }
+
+                    var candidateOptional = GetNamedType(attribute, "OptionalType");
+                    if (SymbolEqualityComparer.Default.Equals(candidateOptional, optionalType))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static string BuildWrapperSource(INamedTypeSymbol wrapper, ITypeSymbol valueType)
     {
         var namespaceDeclaration = wrapper.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
             : $"namespace {wrapper.ContainingNamespace.ToDisplayString()};";
-        var wrapperName = wrapper.Name;
+        var wrapperName = EscapeIdentifier(wrapper.Name);
         var wrapperType = wrapper.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var valueTypeName = valueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var valueTypeName = GetTypeName(valueType);
         var wrapperAccessibility = GetAccessibility(wrapper);
         var formattingInterface = GetFormattingInterface(valueType);
         var formattingMembers = GetFormattingMembers(valueType, formattingInterface);
@@ -455,18 +531,19 @@ public sealed class WrapperGenerator : IIncrementalGenerator
     }
 
     private static string BuildOptionalSource(INamedTypeSymbol wrapper, INamedTypeSymbol optionalType,
-        string valueTypeName, ISymbol? sentinel)
+        string valueTypeName, bool valueTypeIsReference, ISymbol? sentinel)
     {
         var wrapperType = wrapper.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var optionalName = optionalType.Name;
+        var optionalName = EscapeIdentifier(optionalType.Name);
         var optionalTypeName = optionalType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var accessibility = GetAccessibility(optionalType);
         var namespaceDeclaration = optionalType.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
             : $"namespace {optionalType.ContainingNamespace.ToDisplayString()};";
+        var defaultSentinelSuffix = valueTypeIsReference ? "!" : string.Empty;
         var sentinelExpression = sentinel is null
-            ? $"default({valueTypeName})"
-            : $"{wrapperType}.{sentinel.Name}";
+            ? $"default({valueTypeName}){defaultSentinelSuffix}"
+            : $"{wrapperType}.{EscapeIdentifier(sentinel.Name)}";
 
         return $$"""
             // <auto-generated/>
@@ -515,8 +592,9 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         if (formattingInterface.IndexOf("ISpanFormattable", StringComparison.Ordinal) >= 0)
         {
             return """
-                    public string ToString(string? format, global::System.IFormatProvider? formatProvider) => Value.ToString(format, formatProvider);
-                    public bool TryFormat(global::System.Span<char> destination, out int charsWritten, global::System.ReadOnlySpan<char> format, global::System.IFormatProvider? provider) => Value.TryFormat(destination, out charsWritten, format, provider);
+                    public string ToString(string? format, global::System.IFormatProvider? formatProvider) => ((global::System.IFormattable) Value).ToString(format, formatProvider) ?? string.Empty;
+                    public bool TryFormat(global::System.Span<char> destination, out int charsWritten, global::System.ReadOnlySpan<char> format, global::System.IFormatProvider? provider) => TryFormatValue(Value, destination, out charsWritten, format, provider);
+                    private static bool TryFormatValue<T>(T value, global::System.Span<char> destination, out int charsWritten, global::System.ReadOnlySpan<char> format, global::System.IFormatProvider? provider) where T : global::System.ISpanFormattable => value.TryFormat(destination, out charsWritten, format, provider);
                 """;
         }
         if (formattingInterface.IndexOf("IFormattable", StringComparison.Ordinal) >= 0)
@@ -526,6 +604,24 @@ public sealed class WrapperGenerator : IIncrementalGenerator
                 """;
         }
         return string.Empty;
+    }
+
+    private static string GetTypeName(ITypeSymbol type)
+    {
+        return type.ToDisplayString(
+            SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(
+                SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier));
+    }
+
+    private static string EscapeIdentifier(string name)
+    {
+        if (SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None
+            || SyntaxFacts.GetContextualKeywordKind(name) != SyntaxKind.None)
+        {
+            return $"@{name}";
+        }
+
+        return name;
     }
 
     private static string GetToStringExpression(ITypeSymbol valueType)

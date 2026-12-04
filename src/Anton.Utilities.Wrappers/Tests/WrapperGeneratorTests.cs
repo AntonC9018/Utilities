@@ -47,6 +47,55 @@ public sealed class WrapperGeneratorTests
     }
 
     [Fact]
+    public void Default_reference_sentinel_compiles_with_nullable_warnings_as_errors()
+    {
+        var output = Run($"{AttributeSource}\n[Wrapper(OptionalType = typeof(OptionalText))] public readonly partial record struct Text(string Value); public readonly partial record struct OptionalText;");
+
+        Assert.Contains(expectedSubstring: "default(string)!", actualString: output.Source);
+        Assert.Empty(output.Diagnostics);
+        Assert.Empty(output.CompilationErrors);
+    }
+
+    [Theory]
+    [InlineData("object")]
+    [InlineData("IDisposable")]
+    public void Rejects_underlying_object_and_interface_types(string valueType)
+    {
+        var output = Run($"{AttributeSource}\nusing System; [Wrapper] public readonly partial record struct Bad({valueType} Value);");
+
+        Assert.Contains(output.Diagnostics, diagnostic => diagnostic.Id == "AUW0005");
+    }
+
+    [Fact]
+    public void Finds_primary_constructor_in_another_partial_declaration()
+    {
+        var output = Run($"{AttributeSource}\n[Wrapper] public readonly partial record struct Id; public readonly partial record struct Id(int Value);");
+
+        Assert.Empty(output.Diagnostics);
+        Assert.Empty(output.CompilationErrors);
+    }
+
+    [Fact]
+    public void Explicit_formatting_implementations_are_forwarded_through_interfaces()
+    {
+        const string source = "using System; using System.Globalization; using System.Text; public readonly struct ExplicitFormat : ISpanFormattable { string IFormattable.ToString(string? format, IFormatProvider? provider) => \"ok\"; bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) { destination[0] = 'x'; charsWritten = 1; return true; } public override string ToString() => \"ok\"; }";
+        var output = Run($"{AttributeSource}\n{source}\n[Wrapper] public readonly partial record struct Formatted(ExplicitFormat Value);");
+
+        Assert.Empty(output.Diagnostics);
+        Assert.Empty(output.CompilationErrors);
+        Assert.Contains(expectedSubstring: "TryFormatValue(Value", actualString: output.Source);
+    }
+
+    [Fact]
+    public void Rejects_reusing_an_optional_type_for_two_wrappers()
+    {
+        var output = Run($"{AttributeSource}\n[Wrapper(OptionalType = typeof(OptionalValue))] public readonly partial record struct First(int Value); [Wrapper(OptionalType = typeof(OptionalValue))] public readonly partial record struct Second(int Value); public readonly partial record struct OptionalValue;");
+
+        Assert.Contains(output.Diagnostics, diagnostic => diagnostic.Id == "AUW0002");
+        Assert.Empty(output.CompilationErrors);
+    }
+
+    [Fact]
     public void SameNamedWrappersInDifferentNamespaces_GetUniqueHintNames()
     {
         var output = Run($"{AttributeSource}\nnamespace A {{ [Wrapper] public readonly partial record struct Id(int Value); }} namespace B {{ [Wrapper] public readonly partial record struct Id(int Value); }}");
@@ -63,6 +112,8 @@ public sealed class WrapperGeneratorTests
     [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value); public readonly partial record struct OptionalBad;", "AUW0003")]
     [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value) { internal const string Missing = \"x\"; } public readonly partial record struct OptionalBad;", "AUW0003")]
     [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value) { private const int Missing = -1; } public readonly partial record struct OptionalBad;", "AUW0003")]
+    [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value) { internal static int Missing = -1; } public readonly partial record struct OptionalBad;", "AUW0003")]
+    [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value) { internal static int Missing { private get; set; } } public readonly partial record struct OptionalBad;", "AUW0003")]
     [InlineData("[Wrapper] public readonly partial record struct Generic<T>(T Value);", "AUW0004")]
     [InlineData("public partial class Container { [Wrapper] public readonly partial record struct Nested(int Value); }", "AUW0004")]
     public void Reports_invalid_declarations(string declarations, string diagnosticId)
