@@ -30,7 +30,25 @@ public sealed class StyledText : IRichTextNode
 
 public sealed class Href : IRichTextNode
 {
-    public required Uri Url { get; init; }
+    private Uri _url = null!;
+
+    /// <summary>Destination using only the http, https, or mailto schemes.</summary>
+    public required Uri Url
+    {
+        get => _url;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (value.Scheme is not ("http" or "https" or "mailto"))
+            {
+                throw new ArgumentException(
+                    message: "Only http, https, and mailto URLs are allowed.",
+                    paramName: nameof(value));
+            }
+
+            _url = value;
+        }
+    }
     public required IRichTextNode Text { get; init; }
 
     public override string ToString() => Text.ToString() ?? "";
@@ -58,7 +76,22 @@ public sealed class PlainText : IRichTextNode
 public sealed class MultilineCodeBlock : IRichTextNode
 {
     public required string Code { get; init; }
-    public string? Language { get; init; }
+    private string? _language;
+    public string? Language
+    {
+        get => _language;
+        init
+        {
+            if (value is not null && value.Any(char.IsWhiteSpace) || value?.Contains('`') == true)
+            {
+                throw new ArgumentException(
+                    message: "Language must not contain whitespace or backticks.",
+                    paramName: nameof(value));
+            }
+
+            _language = value;
+        }
+    }
 
     public override string ToString() => Code;
 }

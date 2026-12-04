@@ -92,4 +92,12 @@ public sealed class HtmlConverterTests
             expected: "<a href=\"https://example.com/?a=1&amp;b=2\">see <b>docs</b></a>\n<pre><code class=\"language-csharp\">if (x &lt; 1) { }\n</code></pre>",
             actual: html);
     }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,unsafe")]
+    public void Href_RejectsNonAllowlistedSchemes(string url)
+    {
+        Assert.Throws<ArgumentException>(() => Href(url).Text("unsafe"));
+    }
 }

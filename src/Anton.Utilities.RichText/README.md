@@ -4,6 +4,9 @@ Core rich text AST nodes, `RichTextBuilder`, `RichTextInterpolatedStringHandler`
 `RichTextFactory` helpers, and visitor infrastructure (`IRichTextVisitor` and
 `RichTextVisitationMap`).
 
+`Href` destinations accept only absolute `http`, `https`, and `mailto` URLs. Other schemes
+throw `ArgumentException` when the `Href` is constructed.
+
 ## Example
 
 ```csharp
