@@ -3,10 +3,19 @@
     <Project Path="src/Anton.Utilities/Anton.Utilities.csproj" />
     <Project Path="src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj" />
     <Project Path="src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj" />
+    <Project Path="src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj" />
+    <Project Path="src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj" />
+    <Project Path="src/Anton.Utilities.RichText.Markdown/Anton.Utilities.RichText.Markdown.csproj" />
+    <Project Path="src/Anton.Utilities.RichText.Docx/Anton.Utilities.RichText.Docx.csproj" />
+    <Project Path="src/Anton.Utilities.Wrappers/SourceGenerator/Wrappers.SourceGenerator.csproj" />
+    <Project Path="src/Anton.Utilities.Wrappers/Shared/Wrappers.Shared.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Anton.Utilities.Tests/Anton.Utilities.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.Parsing.Tests/Anton.Utilities.Parsing.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.DependencyInjection.Tests/Anton.Utilities.DependencyInjection.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.RichText.Tests/Anton.Utilities.RichText.Tests.csproj" />
+    <Project Path="src/Anton.Utilities.Wrappers/Tests/Wrappers.SourceGenerator.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.Wrappers.Usage.Tests/Anton.Utilities.Wrappers.Usage.Tests.csproj" />
   </Folder>
 </Solution>

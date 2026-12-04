@@ -17,7 +17,23 @@ PACKAGES = (
     ("Anton.Utilities", "src/Anton.Utilities/Anton.Utilities.csproj"),
     ("Anton.Utilities.Parsing", "src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj"),
     ("Anton.Utilities.DependencyInjection", "src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj"),
+    ("Anton.Utilities.RichText", "src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj"),
+    ("Anton.Utilities.RichText.Html", "src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj"),
+    ("Anton.Utilities.RichText.Markdown", "src/Anton.Utilities.RichText.Markdown/Anton.Utilities.RichText.Markdown.csproj"),
+    ("Anton.Utilities.RichText.Docx", "src/Anton.Utilities.RichText.Docx/Anton.Utilities.RichText.Docx.csproj"),
+    ("Anton.Utilities.Wrappers", "src/Anton.Utilities.Wrappers/SourceGenerator/Wrappers.SourceGenerator.csproj"),
 )
+WRAPPERS_PACKAGE_ID = "Anton.Utilities.Wrappers"
+EXPECTED_DEPENDENCIES = {
+    "Anton.Utilities": frozenset(),
+    "Anton.Utilities.Parsing": frozenset({"Anton.Utilities"}),
+    "Anton.Utilities.DependencyInjection": frozenset({"Microsoft.Extensions.DependencyInjection"}),
+    "Anton.Utilities.RichText": frozenset({"Anton.Utilities"}),
+    "Anton.Utilities.RichText.Html": frozenset({"Anton.Utilities.RichText"}),
+    "Anton.Utilities.RichText.Markdown": frozenset({"Anton.Utilities.RichText"}),
+    "Anton.Utilities.RichText.Docx": frozenset({"Anton.Utilities.RichText"}),
+    "Anton.Utilities.Wrappers": frozenset(),
+}
 SCRIPT_PATH = Path(__file__)
 RESOLVED_SCRIPT_PATH = SCRIPT_PATH.resolve()
 ROOT = RESOLVED_SCRIPT_PATH.parent.parent
@@ -47,7 +63,18 @@ def source_package_version(props_xml, project_xml):
     return prefix
 
 
-def package_metadata(path, expected_package_id):
+def required_package_files(package_id):
+    if package_id == WRAPPERS_PACKAGE_ID:
+        return {
+            "analyzers/dotnet/cs/Wrappers.SourceGenerator.dll",
+            "analyzers/dotnet/cs/Wrappers.Shared.dll",
+            "lib/netstandard2.0/Wrappers.Shared.dll",
+            "README.md",
+        }
+    return {f"lib/net10.0/{package_id}.dll", "README.md"}
+
+
+def package_metadata(path, expected_package_id, expected_versions=None):
     with ZipFile(path) as package:
         entries = package.namelist()
         specs = [name for name in entries if name.endswith(".nuspec")]
@@ -67,19 +94,28 @@ def package_metadata(path, expected_package_id):
             if dep.get("id")
         }
         entry_names = set(entries)
-        required = {f"lib/net10.0/{expected_package_id}.dll", "README.md"}
+        required = required_package_files(expected_package_id)
         require(required <= entry_names, f"Missing required package files in {path.name}: {required - entry_names}")
+        if expected_package_id == WRAPPERS_PACKAGE_ID:
+            require(
+                not any(name.startswith("lib/net10.0/") for name in entry_names),
+                f"{expected_package_id} must not contain lib/net10.0/ assemblies",
+            )
     require(package_id == expected_package_id, f"Unexpected package identity: {package_id}")
     require("Anton.CodingRules" not in dependencies, f"{expected_package_id} must not export Anton.CodingRules")
-    if expected_package_id == "Anton.Utilities":
-        require(not dependencies, f"Anton.Utilities must have zero NuGet dependencies, found: {dependencies}")
-    elif expected_package_id == "Anton.Utilities.Parsing":
-        require(set(dependencies) == {"Anton.Utilities"}, f"Unexpected dependencies for Parsing: {dependencies}")
-    elif expected_package_id == "Anton.Utilities.DependencyInjection":
-        require(
-            set(dependencies) == {"Microsoft.Extensions.DependencyInjection"},
-            f"Unexpected dependencies for DependencyInjection: {dependencies}",
-        )
+    expected_deps = EXPECTED_DEPENDENCIES[expected_package_id]
+    require(
+        set(dependencies) == expected_deps,
+        f"Unexpected dependencies for {expected_package_id}: expected {sorted(expected_deps)}, found {dependencies}",
+    )
+    if expected_versions is not None:
+        for dep_id, dep_version in dependencies.items():
+            if dep_id in expected_versions:
+                require(
+                    dep_version == expected_versions[dep_id],
+                    f"Unexpected {dep_id} dependency version in {expected_package_id}: "
+                    f"expected {expected_versions[dep_id]}, found {dep_version}",
+                )
     return version, commit
 
 
@@ -92,6 +128,10 @@ def smoke_test(packages_by_id, versions_by_id):
             shutil.copy2(package, feed)
         shutil.copy2(ROOT / "global.json", consumer)
 
+        package_references = "\n".join(
+            f'    <PackageReference Include="{package_id}" Version="{versions_by_id[package_id]}" />'
+            for package_id, _ in PACKAGES
+        )
         csproj = f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -101,9 +141,7 @@ def smoke_test(packages_by_id, versions_by_id):
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Anton.Utilities" Version="{versions_by_id['Anton.Utilities']}" />
-    <PackageReference Include="Anton.Utilities.Parsing" Version="{versions_by_id['Anton.Utilities.Parsing']}" />
-    <PackageReference Include="Anton.Utilities.DependencyInjection" Version="{versions_by_id['Anton.Utilities.DependencyInjection']}" />
+{package_references}
   </ItemGroup>
 </Project>
 """
@@ -116,7 +154,13 @@ using Anton.Utilities.DependencyInjection;
 using Anton.Utilities.DependencyInjection.ScopePlans;
 using Anton.Utilities.Json;
 using Anton.Utilities.Parsing;
+using Anton.Utilities.RichText;
+using Anton.Utilities.RichText.Docx;
+using Anton.Utilities.RichText.Html;
+using Anton.Utilities.RichText.Markdown;
+using Anton.Utilities.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
+using static Anton.Utilities.RichText.RichTextFactory;
 
 var bits = EnumBitArray.Create<SampleKind>([SampleKind.First]);
 if (!bits.IsSet(SampleKind.First) || bits.IsSet(SampleKind.Second))
@@ -167,6 +211,46 @@ if (graph is null)
     throw new InvalidOperationException("ScopePlan check failed.");
 }
 
+var richText = Create($"See {Bold("docs")} and {Code("a_b")}\\n");
+var html = richText.ToHtmlString();
+if (html != "See <b>docs</b> and <code>a_b</code>\\n")
+{
+    throw new InvalidOperationException($"Unexpected HTML: {html}");
+}
+
+var markdown = richText.ToMarkdownString();
+if (markdown != "See **docs** and `a_b`\\n")
+{
+    throw new InvalidOperationException($"Unexpected Markdown: {markdown}");
+}
+
+var docx = richText.ToDocxRunsXml();
+if (!docx.Contains("<w:b />", StringComparison.Ordinal)
+    || !docx.Contains("<w:rStyle w:val=\\"InlineCodeChar\\" />", StringComparison.Ordinal)
+    || !docx.Contains("<w:br />", StringComparison.Ordinal))
+{
+    throw new InvalidOperationException($"Unexpected DOCX XML: {docx}");
+}
+
+var sampleId = new SampleId(17);
+int rawId = (int) sampleId;
+var roundTrippedId = (SampleId) rawId;
+OptionalX missing = OptionalX.Null;
+OptionalX present = sampleId;
+if (sampleId.ToString() != "17"
+    || roundTrippedId != sampleId
+    || missing.HasValue
+    || missing.ToString() != ""
+    || !present.HasValue
+    || present.ToString() != "17"
+    || (SampleId) present != sampleId
+    || present.ValueOrThrow != sampleId
+    || !present.TryGetValue(out var unpackedId)
+    || unpackedId != sampleId)
+{
+    throw new InvalidOperationException("Wrappers check failed.");
+}
+
 Console.WriteLine($"OK:{sb}");
 
 enum SampleKind
@@ -179,6 +263,11 @@ readonly record struct Wrapper(int Value);
 
 interface IDemoService;
 sealed class DemoService : IDemoService;
+
+[Wrapper(OptionalType = typeof(OptionalX))]
+public readonly partial record struct SampleId(int Value);
+
+public readonly partial record struct OptionalX;
 """
         (consumer / "Program.cs").write_text(program, encoding="utf-8")
 
@@ -229,7 +318,7 @@ def main():
     manifest_packages = []
     for package_id, _ in PACKAGES:
         package = directory / expected_files[package_id]
-        version, repository_commit = package_metadata(package, package_id)
+        version, repository_commit = package_metadata(package, package_id, expected_versions=expected_versions)
         require(version == expected_versions[package_id], f"Package version differs from source for {package_id}")
         require(repository_commit == commit, f"Package repository commit differs from tested source for {package_id}")
         packages_by_id[package_id] = package

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.RichText</PackageId>
+    <Description>Lightweight rich text AST, interpolated string builder, and composable/struct visitor API.</Description>
+    <PackageTags>utilities;richtext;ast;visitor</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="../Anton.Utilities/Anton.Utilities.csproj" />
+    <InternalsVisibleTo Include="Anton.Utilities.RichText.Tests" />
+  </ItemGroup>
+</Project>
