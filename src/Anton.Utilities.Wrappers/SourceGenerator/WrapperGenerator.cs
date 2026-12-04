@@ -909,7 +909,22 @@ public sealed class WrapperGenerator : IIncrementalGenerator
             | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
             | SymbolDisplayMiscellaneousOptions.UseSpecialTypes;
         var format = SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(formatOptions);
-        return type.ToDisplayString(format);
+        var displayName = type.ToDisplayString(format);
+        if (type is INamedTypeSymbol namedType)
+        {
+            var identifier = namedType.Name.TrimStart('@');
+            if ((SyntaxFacts.GetKeywordKind(identifier) != SyntaxKind.None
+                    || SyntaxFacts.GetContextualKeywordKind(identifier) != SyntaxKind.None))
+            {
+                int identifierStart = displayName.LastIndexOf(identifier, StringComparison.Ordinal);
+                if (identifierStart >= 0
+                    && (identifierStart == 0 || displayName[identifierStart - 1] != '@'))
+                {
+                    return displayName.Insert(identifierStart, "@");
+                }
+            }
+        }
+        return displayName;
     }
 
     private static string EscapeIdentifier(string name)
