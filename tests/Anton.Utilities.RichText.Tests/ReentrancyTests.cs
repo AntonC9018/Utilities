@@ -137,7 +137,7 @@ public sealed class ReentrancyTests
                             expected: "Alpha <b>bold_a</b> <code> x_y&#160;&lt;&#160;1 </code> <pre><code class=\"language-rust\">fn a() {}</code></pre>",
                             actual: moodle);
                         Assert.Equal(
-                            expected: "Alpha **bold\\_a** `x_y < 1` ```rust\nfn a() {}\n```\n",
+                            expected: "Alpha **bold\\_a** `x_y < 1` \n```rust\nfn a() {}\n```\n",
                             actual: md);
                         Assert.Contains(expectedSubstring: "<w:rStyle w:val=\"CodeBlock\" />", actualString: docx);
                         Assert.Equal(expected: "Alpha <bold_a|> <x_y < 1|> ", actual: custom);
@@ -151,7 +151,7 @@ public sealed class ReentrancyTests
                             expected: "Beta <i>italic_b</i> <a href=\"https://example.com/\">link</a> <b>end</b>",
                             actual: moodle);
                         Assert.Equal(
-                            expected: "Beta *italic\\_b* [link](https://example.com/) **end**",
+                            expected: "Beta *italic\\_b* [link](<https://example.com/>) **end**",
                             actual: md);
                         Assert.Contains(expectedSubstring: "<w:i />", actualString: docx);
                         Assert.Equal(expected: "Beta <italic_b|> link <end>", actual: custom);

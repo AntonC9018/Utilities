@@ -188,6 +188,7 @@ public static class DocxConverter
         if (style.HasFlag(StyleFlags.Bold))
         {
             WriteWordEmptyElement(writer, "b");
+            WriteWordEmptyElement(writer, "bCs");
         }
 
         if (style.HasFlag(StyleFlags.Italic))

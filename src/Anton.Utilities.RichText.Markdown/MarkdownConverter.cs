@@ -5,7 +5,7 @@ namespace Anton.Utilities.RichText.Markdown;
 
 public static class MarkdownConverter
 {
-    private static readonly SearchValues<char> EscapedChars = SearchValues.Create(@"\`*_{}[]()#+-.!|>");
+    private static readonly SearchValues<char> EscapedChars = SearchValues.Create(@"\`*_{}[]()#+-.!|>&");
 
     public static string ToMarkdownString(this IRichTextNode richText)
     {
@@ -42,11 +42,22 @@ public static class MarkdownConverter
             bool isItalic = (style & StyleFlags.Italic) != 0;
             bool isCode = (style & (StyleFlags.Code | StyleFlags.Formula)) != 0;
 
+            int leading = 0;
+            int trailing = 0;
+            if (!isCode)
+            {
+                leading = CountBoundaryWhitespace(text: node.Text, leading: true);
+                trailing = CountBoundaryWhitespace(text: node.Text, leading: false);
+            }
+            if (leading > 0)
+            {
+                _sb.Append(node.Text.AsSpan(start: 0, length: leading));
+            }
+
             if (isBoldOrCaps)
             {
                 _sb.Append("**");
             }
-
             if (isItalic)
             {
                 _sb.Append('*');
@@ -58,7 +69,10 @@ public static class MarkdownConverter
             }
             else
             {
-                AppendEscapedString(_sb, node.Text);
+                var content = node.Text.AsSpan(
+                    start: leading,
+                    length: node.Text.Length - leading - trailing);
+                AppendEscapedString(_sb, content);
             }
 
             if (isItalic)
@@ -70,15 +84,21 @@ public static class MarkdownConverter
             {
                 _sb.Append("**");
             }
+            if (trailing > 0)
+            {
+                _sb.Append(node.Text.AsSpan(node.Text.Length - trailing));
+            }
         }
 
         public void VisitHref(Href node)
         {
             _sb.Append('[');
             node.Text.Accept(ref this);
-            var urlText = node.Url.ToString();
+            var urlText = node.Url.AbsoluteUri;
             _sb.Append("](");
+            _sb.Append('<');
             _sb.Append(urlText);
+            _sb.Append('>');
             _sb.Append(')');
         }
 
@@ -90,14 +110,32 @@ public static class MarkdownConverter
                 return;
             }
 
-            foreach (var item in items)
+            for (int i = 0; i < items.Length; i++)
             {
+                var item = items[i];
+                if (item is StyledText first && (first.Style & (StyleFlags.Code | StyleFlags.Formula)) != 0)
+                {
+                    var combined = new StringBuilder(first.Text);
+                    while (i + 1 < items.Length
+                        && items[i + 1] is StyledText next
+                        && next.Style == first.Style)
+                    {
+                        combined.Append(next.Text);
+                        i++;
+                    }
+                    AppendInlineCode(_sb, combined.ToString());
+                    continue;
+                }
                 item.Accept(ref this);
             }
         }
 
         public void VisitMultilineCodeBlock(MultilineCodeBlock node)
         {
+            if (_sb.Length > 0 && _sb[^1] is not ('\n' or '\r'))
+            {
+                _sb.Append('\n');
+            }
             int maxBacktickRun = GetMaxConsecutiveBackticks(node.Code);
             int fenceLength = Math.Max(3, maxBacktickRun + 1);
             _sb.Append('`', fenceLength);
@@ -123,18 +161,36 @@ public static class MarkdownConverter
         }
     }
 
+    private static int CountBoundaryWhitespace(string text, bool leading)
+    {
+        int count = 0;
+        if (leading)
+        {
+            while (count < text.Length && char.IsWhiteSpace(text[count]))
+            {
+                count++;
+            }
+        }
+        else
+        {
+            while (count < text.Length && char.IsWhiteSpace(text[^(count + 1)]))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     private static void AppendInlineCode(StringBuilder sb, string code)
     {
-        int maxRun = GetMaxConsecutiveBackticks(code);
-        if (maxRun == 0)
+        if (code.Length == 0)
         {
-            sb.Append('`');
-            sb.Append(code);
-            sb.Append('`');
             return;
         }
 
-        int fenceLength = maxRun + 1;
+        int maxRun = GetMaxConsecutiveBackticks(code);
+        int fenceLength = Math.Max(1, maxRun + 1);
         bool needsPadding = NeedsInlineCodePadding(code);
         sb.Append('`', fenceLength);
         if (needsPadding)

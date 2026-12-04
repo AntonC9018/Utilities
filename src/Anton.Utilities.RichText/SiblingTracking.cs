@@ -28,14 +28,20 @@ public static class SiblingTracking
 
             var children = visitor.GetChildren(node);
             bool pushed = false;
-            if (children.MoveNext())
+            try
             {
-                siblingContext.Push(children);
-                pushed = true;
+                if (children.MoveNext())
+                {
+                    siblingContext.Push(children);
+                    pushed = true;
+                }
             }
-            else
+            finally
             {
-                children.Dispose();
+                if (!pushed)
+                {
+                    children.Dispose();
+                }
             }
 
             siblingContext.Current = mySibling;

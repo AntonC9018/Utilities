@@ -60,7 +60,51 @@ public sealed class MarkdownConverterTests
         var link = Href("https://example.com/a(b)")
             .Text($"read {Code("api_v1")}");
         Assert.Equal(
-            expected: "[read `api_v1`](https://example.com/a(b))",
+            expected: "[read `api_v1`](<https://example.com/a(b)>)",
             actual: link.ToMarkdownString());
+    }
+
+    [Fact]
+    public void MarkdownEscapesEntitiesAndKeepsBoundaryWhitespaceOutsideEmphasis()
+    {
+        var doc = Create($"{Text("&copy;")} {Bold(" word ")} {Italic(" word ")} {Caps(" word ")}");
+
+        Assert.Equal(
+            expected: @"\&copy;  **word**   *word*   **word** ",
+            actual: doc.ToMarkdownString());
+    }
+
+    [Fact]
+    public void AdjacentCodeRunsMergeAndEmptyCodeIsOmitted()
+    {
+        var doc = Create($"{Code("a")}{Code("b")}{Code("")}");
+
+        Assert.Equal(expected: "`ab`", actual: doc.ToMarkdownString());
+    }
+
+    [Fact]
+    public void CodeWithBoundarySpacesUsesPadding()
+    {
+        Assert.Equal(expected: "`  x  `", actual: Code(" x ").ToMarkdownString());
+    }
+
+    [Fact]
+    public void LinkDestinationPreservesEscaping()
+    {
+        var link = Href("https://example.com/a%20b?q=1&x=2").Text("read");
+
+        Assert.Equal(
+            expected: "[read](<https://example.com/a%20b?q=1&x=2>)",
+            actual: link.ToMarkdownString());
+    }
+
+    [Fact]
+    public void CodeFenceStartsOnLineBoundaryAndRejectsInvalidLanguage()
+    {
+        var output = new System.Text.StringBuilder(value: "before");
+        MultilineCode(code: "x", language: "csharp").ToMarkdown(output: output);
+        Assert.StartsWith(expectedStartString: "before\n```csharp\n", actualString: output.ToString());
+        Assert.Throws<ArgumentException>(() => MultilineCode(code: "x", language: "c`sharp"));
+        Assert.Throws<ArgumentException>(() => MultilineCode(code: "x", language: "cs\nsharp"));
     }
 }

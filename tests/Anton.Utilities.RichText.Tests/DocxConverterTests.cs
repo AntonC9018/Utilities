@@ -23,6 +23,15 @@ public sealed class DocxConverterTests
     }
 
     [Fact]
+    public void BoldFormattingIncludesComplexScriptProperty()
+    {
+        var xml = Bold("مرحبا").ToDocxRunsXml();
+
+        Assert.Contains(expectedSubstring: "<w:b />", actualString: xml);
+        Assert.Contains(expectedSubstring: "<w:bCs />", actualString: xml);
+    }
+
+    [Fact]
     public void ExplicitNewlinesInsideText_EmitWordLineBreakElements()
     {
         var str = Create($"line1\nline2\r\n{Bold("a\nb")}\n");
