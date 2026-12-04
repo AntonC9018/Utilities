@@ -238,7 +238,7 @@ public static class HtmlConverter
             return SeparatorCheckResult.Empty;
         }
 
-        if (Separators.Contains(text[0]))
+        if (char.IsWhiteSpace(text[0]) || Separators.Contains(text[0]))
         {
             return SeparatorCheckResult.Separator;
         }
@@ -256,6 +256,8 @@ public static class HtmlConverter
 
         switch (node)
         {
+            case Href:
+                return SeparatorCheckResult.Empty;
             case MultilineCodeBlock:
                 return SeparatorCheckResult.Separator;
             case RichText richText:

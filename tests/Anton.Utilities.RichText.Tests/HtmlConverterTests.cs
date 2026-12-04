@@ -41,6 +41,8 @@ public sealed class HtmlConverterTests
         var content = Create($"word {Code("x")} {punctuationLink}");
         var linkedCode = Href("https://example.com").Text(Create($"word{Code("x")}"));
         var trailingText = Create($"{linkedCode}after");
+        var emptyLink = Href("https://example.com").Text("");
+        var contentWithEmptyLink = Create($"{Code("x")}{emptyLink}after");
         var options = new HtmlConverterOptions
         {
             MoodleInlineCodeSpacing = true,
@@ -52,6 +54,9 @@ public sealed class HtmlConverterTests
         Assert.Equal(
             expected: "<a href=\"https://example.com/\">word<code> x </code></a>after",
             actual: trailingText.ToHtmlString(options));
+        Assert.Equal(
+            expected: "<code> x </code><a href=\"https://example.com/\"></a>after",
+            actual: contentWithEmptyLink.ToHtmlString(options));
     }
 
     [Fact]
