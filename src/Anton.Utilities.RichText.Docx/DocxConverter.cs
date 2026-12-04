@@ -185,6 +185,12 @@ public static class DocxConverter
 
         WriteWordStartElement(writer, "rPr");
 
+        if ((style & (StyleFlags.Code | StyleFlags.Formula)) != 0
+            && !string.IsNullOrEmpty(inlineCodeStyleId))
+        {
+            WriteWordElementWithVal(writer, localName: "rStyle", val: inlineCodeStyleId);
+        }
+
         if (style.HasFlag(StyleFlags.Bold))
         {
             WriteWordEmptyElement(writer, "b");
@@ -195,14 +201,6 @@ public static class DocxConverter
         {
             WriteWordEmptyElement(writer, "i");
             WriteWordEmptyElement(writer, "iCs");
-        }
-
-        if ((style & (StyleFlags.Code | StyleFlags.Formula)) != 0)
-        {
-            if (!string.IsNullOrEmpty(inlineCodeStyleId))
-            {
-                WriteWordElementWithVal(writer, localName: "rStyle", val: inlineCodeStyleId);
-            }
         }
 
         if (style.HasFlag(StyleFlags.Caps))

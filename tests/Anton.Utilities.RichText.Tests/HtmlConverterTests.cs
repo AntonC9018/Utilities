@@ -30,8 +30,28 @@ public sealed class HtmlConverterTests
             MoodleInlineCodeSpacing = true,
         });
         Assert.Equal(
-            expected: "Pick <code> foo&#160;&lt;bar&gt; </code> or <b>baz</b>, then <i>qux</i>!",
+            expected: "Pick <code>foo&#160;&lt;bar&gt;</code> or <b>baz</b>, then <i>qux</i>!",
             actual: moodleHtml);
+    }
+
+    [Fact]
+    public void MoodleSpacingHonorsExistingWhitespaceAndPunctuationAcrossLinks()
+    {
+        var punctuationLink = Href("https://example.com").Text("?details");
+        var content = Create($"word {Code("x")} {punctuationLink}");
+        var linkedCode = Href("https://example.com").Text(Create($"word{Code("x")}"));
+        var trailingText = Create($"{linkedCode}after");
+        var options = new HtmlConverterOptions
+        {
+            MoodleInlineCodeSpacing = true,
+        };
+
+        Assert.Equal(
+            expected: "word <code>x</code> <a href=\"https://example.com/\">?details</a>",
+            actual: content.ToHtmlString(options));
+        Assert.Equal(
+            expected: "<a href=\"https://example.com/\">word<code> x </code></a>after",
+            actual: trailingText.ToHtmlString(options));
     }
 
     [Fact]
@@ -75,7 +95,7 @@ public sealed class HtmlConverterTests
         });
 
         Assert.Equal(
-            expected: "plain text <b>bold text</b> <code> x&#160;y </code> <pre><code>fn main</code></pre>",
+            expected: "plain text <b>bold text</b> <code>x&#160;y</code> <pre><code>fn main</code></pre>",
             actual: html);
     }
 

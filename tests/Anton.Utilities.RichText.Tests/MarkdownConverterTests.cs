@@ -75,6 +75,16 @@ public sealed class MarkdownConverterTests
     }
 
     [Fact]
+    public void PlainAndStyledTextEscapesRawHtmlDelimiters()
+    {
+        var content = Create($"{Text("<script>alert(1)</script>")} {Bold("<b>text</b>")}");
+
+        Assert.Equal(
+            expected: @"\<script\>alert\(1\)\</script\> **\<b\>text\</b\>**",
+            actual: content.ToMarkdownString());
+    }
+
+    [Fact]
     public void AdjacentCodeRunsMergeAndEmptyCodeIsOmitted()
     {
         var doc = Create($"{Code("a")}{Code("b")}{Code("")}");

@@ -105,6 +105,26 @@ public sealed class DocxConverterTests
         Assert.DoesNotContain(expectedSubstring: "<w:rPr", actualString: disabledXml);
     }
 
+    [Fact]
+    public void CombinedRunPropertiesFollowWordprocessingMlOrder()
+    {
+        var xml = Styled("formatted", StyleFlags.Code | StyleFlags.Bold)
+            .ToDocxRunsXml(new DocxConverterOptions
+            {
+                InlineCodeStyleId = "Inline",
+            });
+        var parsed = XDocument.Parse(xml);
+        XNamespace word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var childNames = parsed
+            .Descendants(word + "rPr")
+            .First()
+            .Elements()
+            .Select(element => element.Name.LocalName)
+            .ToArray();
+
+        Assert.Equal(expected: new[] { "rStyle", "b", "bCs" }, actual: childNames);
+    }
+
     private static int CountOccurrences(string value, string pattern)
     {
         int count = 0;

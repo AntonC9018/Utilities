@@ -134,7 +134,7 @@ public sealed class ReentrancyTests
                             expected: "Alpha <b>bold_a</b> <code>x_y &lt; 1</code> <pre><code class=\"language-rust\">fn a() {}</code></pre>",
                             actual: html);
                         Assert.Equal(
-                            expected: "Alpha <b>bold_a</b> <code> x_y&#160;&lt;&#160;1 </code> <pre><code class=\"language-rust\">fn a() {}</code></pre>",
+                            expected: "Alpha <b>bold_a</b> <code>x_y&#160;&lt;&#160;1</code> <pre><code class=\"language-rust\">fn a() {}</code></pre>",
                             actual: moodle);
                         Assert.Equal(
                             expected: "Alpha **bold\\_a** `x_y < 1` \n```rust\nfn a() {}\n```\n",

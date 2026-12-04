@@ -5,7 +5,7 @@ namespace Anton.Utilities.RichText.Markdown;
 
 public static class MarkdownConverter
 {
-    private static readonly SearchValues<char> EscapedChars = SearchValues.Create(@"\`*_{}[]()#+-.!|>&");
+    private static readonly SearchValues<char> EscapedChars = SearchValues.Create(@"\`*_{}[]()#+-.!|<>&");
 
     public static string ToMarkdownString(this IRichTextNode richText)
     {

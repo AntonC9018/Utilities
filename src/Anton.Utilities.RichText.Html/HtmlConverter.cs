@@ -21,7 +21,7 @@ public static class HtmlConverter
         new(StyleFlags.Code | StyleFlags.Formula, "code"),
     ];
 
-    private static readonly SearchValues<char> Separators = SearchValues.Create(".,;:\n\r!");
+    private static readonly SearchValues<char> Separators = SearchValues.Create(".,;:\n\r!? \t");
 
     public static string ToHtmlString(this IRichTextNode richText)
     {
@@ -57,6 +57,7 @@ public static class HtmlConverter
         private readonly StringBuilder _sb = output;
         private readonly bool _moodleInlineCodeSpacing = options.MoodleInlineCodeSpacing;
         private IRichTextNode? _nextSibling;
+        private IRichTextNode? _previousSibling;
 
         public void VisitPlainText(PlainText node)
         {
@@ -77,7 +78,9 @@ public static class HtmlConverter
             }
 
             var isInlineCode = (style & (StyleFlags.Code | StyleFlags.Formula)) != 0;
-            if (_moodleInlineCodeSpacing && isInlineCode)
+            if (_moodleInlineCodeSpacing && isInlineCode
+                && (_previousSibling is null
+                    || EndsWithSeparator(_previousSibling) == SeparatorCheckResult.NonSeparator))
             {
                 _sb.Append(' ');
             }
@@ -115,7 +118,7 @@ public static class HtmlConverter
             _sb.Append("\">");
 
             var savedSibling = _nextSibling;
-            _nextSibling = null;
+            _nextSibling = savedSibling;
             node.Text.Accept(ref this);
             _nextSibling = savedSibling;
 
@@ -141,16 +144,19 @@ public static class HtmlConverter
             }
 
             var savedSibling = _nextSibling;
+            var savedPreviousSibling = _previousSibling;
             for (int i = 0; i < items.Length; i++)
             {
                 _nextSibling = FindNextNonEmptySibling(
                     items: items,
                     startIndex: i + 1,
                     fallback: savedSibling);
+                _previousSibling = FindPreviousNonEmptySibling(items, i - 1, savedPreviousSibling);
                 items[i].Accept(ref this);
             }
 
             _nextSibling = savedSibling;
+            _previousSibling = savedPreviousSibling;
         }
 
         public void VisitMultilineCodeBlock(MultilineCodeBlock node)
@@ -209,6 +215,22 @@ public static class HtmlConverter
         return fallback;
     }
 
+    private static IRichTextNode? FindPreviousNonEmptySibling(
+        ImmutableArray<IRichTextNode> items,
+        int startIndex,
+        IRichTextNode? fallback)
+    {
+        for (int i = startIndex; i >= 0; i--)
+        {
+            if (EndsWithSeparator(items[i]) != SeparatorCheckResult.Empty)
+            {
+                return items[i];
+            }
+        }
+
+        return fallback;
+    }
+
     private static SeparatorCheckResult CheckStartsWithSeparator(string text)
     {
         if (text.Length == 0)
@@ -226,12 +248,7 @@ public static class HtmlConverter
 
     private static SeparatorCheckResult CheckStartsWithSeparator(IRichTextNode node)
     {
-        string? text = node switch
-        {
-            PlainText plainText => plainText.Text,
-            StyledText styledText => styledText.Text,
-            _ => null,
-        };
+        var text = GetFirstVisibleText(node);
         if (text is not null)
         {
             return CheckStartsWithSeparator(text);
@@ -239,8 +256,6 @@ public static class HtmlConverter
 
         switch (node)
         {
-            case Href:
-                return SeparatorCheckResult.NonSeparator;
             case MultilineCodeBlock:
                 return SeparatorCheckResult.Separator;
             case RichText richText:
@@ -262,5 +277,46 @@ public static class HtmlConverter
             default:
                 throw new UnhandledRichTextNodeException(node.GetType());
         }
+    }
+
+    private static SeparatorCheckResult EndsWithSeparator(IRichTextNode node)
+    {
+        var text = GetLastVisibleText(node);
+        if (text is null)
+        {
+            return SeparatorCheckResult.Empty;
+        }
+        return CheckStartsWithSeparator(text);
+    }
+
+    private static string? GetFirstVisibleText(IRichTextNode node)
+    {
+        return node switch
+        {
+            PlainText plainText => plainText.Text,
+            StyledText styledText => styledText.Text,
+            Href href => GetFirstVisibleText(href.Text),
+            RichText richText when !richText.Items.IsDefaultOrEmpty => richText.Items
+                .Select(GetFirstVisibleText)
+                .FirstOrDefault(text => text is { Length: > 0 }),
+            MultilineCodeBlock => " ",
+            _ => null,
+        };
+    }
+
+    private static string? GetLastVisibleText(IRichTextNode node)
+    {
+        return node switch
+        {
+            PlainText plainText => plainText.Text.Length == 0 ? null : plainText.Text[^1..],
+            StyledText styledText => styledText.Text.Length == 0 ? null : styledText.Text[^1..],
+            Href href => GetLastVisibleText(href.Text),
+            RichText richText when !richText.Items.IsDefaultOrEmpty => richText.Items
+                .Reverse()
+                .Select(GetLastVisibleText)
+                .FirstOrDefault(text => text is { Length: > 0 }),
+            MultilineCodeBlock => " ",
+            _ => null,
+        };
     }
 }
