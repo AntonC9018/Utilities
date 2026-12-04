@@ -30,7 +30,15 @@ public sealed class WrapperGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor InvalidSentinel = new(
         id: "AUW0003",
         title: "Invalid null sentinel",
-        messageFormat: "Null sentinel member '{0}' must be a static field or property of type '{1}' on the wrapper",
+        messageFormat: "Null sentinel member '{0}' must be an accessible static field or property of type '{1}' on the wrapper",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor UnsupportedWrapper = new(
+        id: "AUW0004",
+        title: "Unsupported wrapper declaration",
+        messageFormat: "Wrapper '{0}' cannot be nested or generic; wrappers must be top-level and non-generic",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -40,35 +48,131 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         var wrappers = context.SyntaxProvider.ForAttributeWithMetadataName(
             AttributeName,
             static (node, _) => node is TypeDeclarationSyntax,
-            static (attributeContext, _) => GetWrapper(attributeContext));
+            static (attributeContext, cancellationToken) => GetWrapper(attributeContext, cancellationToken));
 
         context.RegisterSourceOutput(wrappers, static (productionContext, info) =>
         {
-            Generate(productionContext, info);
+            Emit(productionContext, info);
         });
     }
 
-    private static WrapperInfo GetWrapper(GeneratorAttributeSyntaxContext context)
+    private static WrapperInfo GetWrapper(
+        GeneratorAttributeSyntaxContext context,
+        CancellationToken cancellationToken)
     {
         var symbol = (INamedTypeSymbol) context.TargetSymbol;
         var declaration = (TypeDeclarationSyntax) context.TargetNode;
         var constructor = symbol.InstanceConstructors.FirstOrDefault(IsValueConstructor);
         var declarations = symbol.DeclaringSyntaxReferences
-            .Select(reference => reference.GetSyntax())
+            .Select(reference => reference.GetSyntax(cancellationToken))
             .OfType<TypeDeclarationSyntax>()
             .ToArray();
-        var valid = IsValidWrapper(symbol, declaration, declarations, constructor);
         var attribute = context.Attributes[0];
         var optionalType = GetNamedType(attribute, "OptionalType");
         var sentinelName = GetString(attribute, "NullSentinelMember");
 
+        if (symbol.ContainingType is not null || symbol.TypeParameters.Length != 0)
+        {
+            return WrapperInfo.Invalid(CreateDiagnostic(
+                UnsupportedWrapper,
+                declaration,
+                symbol.Name));
+        }
+
+        if (!IsValidWrapper(symbol, declaration, declarations, constructor))
+        {
+            return WrapperInfo.Invalid(CreateDiagnostic(InvalidWrapper, declaration, symbol.Name));
+        }
+
+        var valueType = constructor!.Parameters[0].Type;
+        var sentinel = FindSentinel(symbol, sentinelName, valueType);
+        if (sentinelName is not null && sentinel is null)
+        {
+            var valueTypeDisplay = valueType.ToDisplayString();
+            return WrapperInfo.Invalid(CreateDiagnostic(
+                InvalidSentinel,
+                declaration,
+                sentinelName,
+                valueTypeDisplay));
+        }
+
+        if (!IsValidOptional(optionalType, cancellationToken, out var optionalDiagnostic))
+        {
+            var diagnostic = CreateDiagnostic(
+                InvalidOptional,
+                declaration,
+                optionalDiagnostic!);
+            return WrapperInfo.Invalid(diagnostic);
+        }
+
+        var wrapperSource = BuildWrapperSource(symbol, valueType);
+        var wrapperTypeHintName = GetHintTypeName(symbol);
+        var wrapperHintName = $"{wrapperTypeHintName}.Wrapper.g.cs";
+        string? optionalSource = null;
+        string? optionalHintName = null;
+        if (optionalType is not null)
+        {
+            var valueTypeName = valueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            optionalSource = BuildOptionalSource(
+                wrapper: symbol,
+                optionalType: optionalType,
+                valueTypeName: valueTypeName,
+                sentinel: sentinel);
+            var optionalTypeHintName = GetHintTypeName(optionalType);
+            optionalHintName = $"{optionalTypeHintName}.OptionalWrapper.g.cs";
+        }
+
         return new WrapperInfo(
-            Symbol: symbol,
-            Declaration: declaration,
-            Constructor: constructor,
-            Valid: valid,
-            OptionalType: optionalType,
-            SentinelName: sentinelName);
+            WrapperHintName: wrapperHintName,
+            WrapperSource: wrapperSource,
+            OptionalHintName: optionalHintName,
+            OptionalSource: optionalSource,
+            Diagnostic: null);
+    }
+
+    private static DiagnosticData CreateDiagnostic(
+        DiagnosticDescriptor descriptor,
+        TypeDeclarationSyntax declaration,
+        params string[] arguments)
+    {
+        var location = declaration.Identifier.GetLocation();
+        var lineSpan = location.GetLineSpan();
+        var span = location.SourceSpan;
+        var message = string.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            descriptor.MessageFormat.ToString(),
+            arguments);
+        return new DiagnosticData(
+            Id: descriptor.Id,
+            Message: message,
+            Path: location.SourceTree?.FilePath ?? string.Empty,
+            Start: span.Start,
+            Length: span.Length,
+            StartLine: lineSpan.StartLinePosition.Line,
+            StartCharacter: lineSpan.StartLinePosition.Character,
+            EndLine: lineSpan.EndLinePosition.Line,
+            EndCharacter: lineSpan.EndLinePosition.Character);
+    }
+
+    private static string GetHintTypeName(INamedTypeSymbol symbol)
+    {
+        var qualifiedName = symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var builder = new StringBuilder(qualifiedName.Length);
+        foreach (var character in qualifiedName)
+        {
+            if (char.IsLetterOrDigit(character))
+            {
+                builder.Append(character);
+            }
+            else
+            {
+                builder.Append('_');
+                builder.Append(((int) character).ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
+                builder.Append('_');
+            }
+        }
+
+        return builder.ToString();
     }
 
     private static bool IsValueConstructor(IMethodSymbol candidate)
@@ -96,7 +200,6 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         var isPartial = declarations.Length > 0 && declarations.All(IsPartial);
         var hasOnePositionalParameter = HasOnePositionalParameter(declaration);
         var hasValueConstructor = constructor is not null;
-        var isTopLevelNonGeneric = symbol.ContainingType is null && symbol.TypeParameters.Length == 0;
 
         if (!isRecord)
         {
@@ -124,7 +227,7 @@ public sealed class WrapperGenerator : IIncrementalGenerator
             return false;
         }
 
-        return isTopLevelNonGeneric;
+        return true;
     }
 
     private static bool HasOnePositionalParameter(TypeDeclarationSyntax declaration)
@@ -146,79 +249,70 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         return true;
     }
 
-    private static void Generate(SourceProductionContext context, WrapperInfo info)
+    private static void Emit(SourceProductionContext context, WrapperInfo info)
     {
-        if (!info.Valid)
+        if (info.Diagnostic is { } diagnosticData)
         {
-            ReportInvalidWrapper(context, info);
-            return;
-        }
-        if (info.Constructor is null)
-        {
-            ReportInvalidWrapper(context, info);
-            return;
-        }
-
-        var valueType = info.Constructor.Parameters[0].Type;
-        var sentinel = GetSentinel(context, info, valueType);
-        if (info.SentinelName is not null)
-        {
-            if (sentinel is null)
+            var template = diagnosticData.Id switch
             {
-                return;
-            }
-        }
-
-        if (!IsValidOptional(context, info))
-        {
+                "AUW0001" => InvalidWrapper,
+                "AUW0002" => InvalidOptional,
+                "AUW0003" => InvalidSentinel,
+                "AUW0004" => UnsupportedWrapper,
+                _ => throw new InvalidOperationException("Unexpected diagnostic id."),
+            };
+            var descriptor = new DiagnosticDescriptor(
+                id: template.Id,
+                title: template.Title,
+                messageFormat: diagnosticData.Message,
+                category: template.Category,
+                defaultSeverity: template.DefaultSeverity,
+                isEnabledByDefault: template.IsEnabledByDefault);
+            var sourceSpan = new TextSpan(start: diagnosticData.Start, length: diagnosticData.Length);
+            var startPosition = new LinePosition(
+                line: diagnosticData.StartLine,
+                character: diagnosticData.StartCharacter);
+            var endPosition = new LinePosition(
+                line: diagnosticData.EndLine,
+                character: diagnosticData.EndCharacter);
+            var linePositionSpan = new LinePositionSpan(
+                start: startPosition,
+                end: endPosition);
+            var location = Location.Create(
+                diagnosticData.Path,
+                sourceSpan,
+                linePositionSpan);
+            context.ReportDiagnostic(Diagnostic.Create(descriptor, location));
             return;
         }
-
-        var wrapperSource = BuildWrapperSource(
-            wrapper: info.Symbol,
-            valueType: valueType);
-        var hintName = $"{info.Symbol.Name}.Wrapper.g.cs";
-        var sourceText = SourceText.From(wrapperSource, Encoding.UTF8);
-        context.AddSource(hintName: hintName, sourceText: sourceText);
-        if (info.OptionalType is not null)
+        context.AddSource(
+            hintName: info.WrapperHintName!,
+            sourceText: SourceText.From(info.WrapperSource!, Encoding.UTF8));
+        if (info.OptionalSource is not null)
         {
-            var optionalSource = BuildOptionalSource(
-                wrapper: info.Symbol,
-                optionalType: info.OptionalType,
-                valueTypeName: valueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                sentinel: sentinel);
-            var optionalHintName = $"{info.OptionalType.Name}.OptionalWrapper.g.cs";
-            var optionalSourceText = SourceText.From(optionalSource, Encoding.UTF8);
-            context.AddSource(hintName: optionalHintName, sourceText: optionalSourceText);
+            context.AddSource(
+                hintName: info.OptionalHintName!,
+                sourceText: SourceText.From(info.OptionalSource, Encoding.UTF8));
         }
     }
 
-    private static void ReportInvalidWrapper(SourceProductionContext context, WrapperInfo info)
+    private static ISymbol? FindSentinel(
+        INamedTypeSymbol wrapper,
+        string? sentinelName,
+        ITypeSymbol valueType)
     {
-        var location = info.Declaration.Identifier.GetLocation();
-        var arguments = new object[] { info.Symbol.Name };
-        var diagnostic = Diagnostic.Create(InvalidWrapper, location, arguments);
-        context.ReportDiagnostic(diagnostic);
-    }
-
-    private static ISymbol? GetSentinel(SourceProductionContext context, WrapperInfo info, ITypeSymbol valueType)
-    {
-        if (info.SentinelName is null)
+        if (sentinelName is null)
         {
             return null;
         }
 
-        var member = info.Symbol.GetMembers(info.SentinelName)
-            .FirstOrDefault(candidate => IsValidSentinel(candidate, valueType));
-        if (member is not null)
+        var members = wrapper.GetMembers(sentinelName);
+        var sentinel = members.FirstOrDefault(candidate => IsValidSentinel(candidate, valueType));
+        if (sentinel is not null)
         {
-            return member;
+            return sentinel;
         }
 
-        var location = info.Declaration.Identifier.GetLocation();
-        var arguments = new object[] { info.SentinelName, valueType.ToDisplayString() };
-        var diagnostic = Diagnostic.Create(InvalidSentinel, location, arguments);
-        context.ReportDiagnostic(diagnostic);
         return null;
     }
 
@@ -232,56 +326,56 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         };
         var isStaticFieldOrProperty = member.IsStatic && member is IFieldSymbol or IPropertySymbol;
         var hasMatchingType = SymbolEqualityComparer.Default.Equals(memberType, valueType);
+        var isAccessible = member.DeclaredAccessibility is Accessibility.Public
+            or Accessibility.Internal
+            or Accessibility.ProtectedOrInternal;
 
-        return isStaticFieldOrProperty && hasMatchingType;
+        return isStaticFieldOrProperty && hasMatchingType && isAccessible;
     }
 
-    private static bool IsValidOptional(SourceProductionContext context, WrapperInfo info)
+    private static bool IsValidOptional(
+        INamedTypeSymbol? optionalType,
+        CancellationToken cancellationToken,
+        out string? diagnosticName)
     {
-        if (info.OptionalType is null)
+        diagnosticName = null;
+        if (optionalType is null)
         {
             return true;
         }
 
-        var declarations = info.OptionalType.DeclaringSyntaxReferences
-            .Select(reference => reference.GetSyntax())
+        var declarations = optionalType.DeclaringSyntaxReferences
+            .Select(reference => reference.GetSyntax(cancellationToken))
             .OfType<TypeDeclarationSyntax>()
             .ToArray();
-        var isPartialRecord = IsPartialReadOnlyRecord(info.OptionalType, declarations);
+        var isPartialRecord = IsPartialReadOnlyRecord(optionalType, declarations);
         var hasNoPrimaryConstructor = HasNoPrimaryConstructor(declarations);
-        var isTopLevelNonGeneric = info.OptionalType.ContainingType is null
-            && info.OptionalType.TypeParameters.Length == 0;
-        var hasConflicts = HasOptionalMemberConflicts(info.OptionalType);
+        var isTopLevelNonGeneric = optionalType.ContainingType is null
+            && optionalType.TypeParameters.Length == 0;
+        var hasConflicts = HasOptionalMemberConflicts(optionalType);
         if (!isPartialRecord)
         {
-            ReportInvalidOptional(context, info);
-            return false;
+            diagnosticName = optionalType.Name;
         }
-        if (!hasNoPrimaryConstructor)
+        else if (!hasNoPrimaryConstructor)
         {
-            ReportInvalidOptional(context, info);
-            return false;
+            diagnosticName = optionalType.Name;
         }
-        if (!isTopLevelNonGeneric)
+        else if (!isTopLevelNonGeneric)
         {
-            ReportInvalidOptional(context, info);
-            return false;
+            diagnosticName = optionalType.Name;
         }
-        if (hasConflicts)
+        else if (hasConflicts)
         {
-            ReportInvalidOptional(context, info);
-            return false;
+            diagnosticName = optionalType.Name;
         }
 
-        return true;
-    }
+        if (diagnosticName is null)
+        {
+            return true;
+        }
 
-    private static void ReportInvalidOptional(SourceProductionContext context, WrapperInfo info)
-    {
-        var location = info.Declaration.Identifier.GetLocation();
-        var arguments = new object[] { info.OptionalType!.Name };
-        var diagnostic = Diagnostic.Create(InvalidOptional, location, arguments);
-        context.ReportDiagnostic(diagnostic);
+        return false;
     }
 
     private static bool HasNoPrimaryConstructor(TypeDeclarationSyntax[] declarations)
@@ -484,6 +578,32 @@ public sealed class WrapperGenerator : IIncrementalGenerator
         };
     }
 
-    private sealed record WrapperInfo(INamedTypeSymbol Symbol, TypeDeclarationSyntax Declaration,
-        IMethodSymbol? Constructor, bool Valid, INamedTypeSymbol? OptionalType, string? SentinelName);
+    private sealed record WrapperInfo(
+        string? WrapperHintName,
+        string? WrapperSource,
+        string? OptionalHintName,
+        string? OptionalSource,
+        DiagnosticData? Diagnostic)
+    {
+        public static WrapperInfo Invalid(DiagnosticData diagnostic)
+        {
+            return new WrapperInfo(
+                WrapperHintName: null,
+                WrapperSource: null,
+                OptionalHintName: null,
+                OptionalSource: null,
+                Diagnostic: diagnostic);
+        }
+    }
+
+    private sealed record DiagnosticData(
+        string Id,
+        string Message,
+        string Path,
+        int Start,
+        int Length,
+        int StartLine,
+        int StartCharacter,
+        int EndLine,
+        int EndCharacter);
 }

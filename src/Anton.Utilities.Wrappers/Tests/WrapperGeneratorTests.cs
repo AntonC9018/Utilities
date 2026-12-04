@@ -46,12 +46,25 @@ public sealed class WrapperGeneratorTests
         Assert.Empty(output.CompilationErrors);
     }
 
+    [Fact]
+    public void SameNamedWrappersInDifferentNamespaces_GetUniqueHintNames()
+    {
+        var output = Run($"{AttributeSource}\nnamespace A {{ [Wrapper] public readonly partial record struct Id(int Value); }} namespace B {{ [Wrapper] public readonly partial record struct Id(int Value); }}");
+
+        Assert.Equal(expected: 2, actual: output.GeneratedSourceCount);
+        Assert.Empty(output.Diagnostics);
+        Assert.Empty(output.CompilationErrors);
+    }
+
     [Theory]
     [InlineData("[Wrapper] public record struct Bad(int Value);", "AUW0001")]
     [InlineData("[Wrapper] public readonly partial record struct Bad(int First, int Second);", "AUW0001")]
     [InlineData("[Wrapper(OptionalType = typeof(OptionalBad))] public readonly partial record struct Good(int Value); public readonly partial record struct OptionalBad { public int HasValue { get; } }", "AUW0002")]
     [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value); public readonly partial record struct OptionalBad;", "AUW0003")]
     [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value) { internal const string Missing = \"x\"; } public readonly partial record struct OptionalBad;", "AUW0003")]
+    [InlineData("[Wrapper(OptionalType = typeof(OptionalBad), NullSentinelMember = nameof(Missing))] public readonly partial record struct Good(int Value) { private const int Missing = -1; } public readonly partial record struct OptionalBad;", "AUW0003")]
+    [InlineData("[Wrapper] public readonly partial record struct Generic<T>(T Value);", "AUW0004")]
+    [InlineData("public partial class Container { [Wrapper] public readonly partial record struct Nested(int Value); }", "AUW0004")]
     public void Reports_invalid_declarations(string declarations, string diagnosticId)
     {
         var output = Run($"{AttributeSource}\n{declarations}");
@@ -59,19 +72,42 @@ public sealed class WrapperGeneratorTests
         Assert.Contains(output.Diagnostics, diagnostic => diagnostic.Id == diagnosticId);
     }
 
+    [Fact]
+    public void UnrelatedCosmeticEdit_ReusesIncrementalOutputs()
+    {
+        const string source = "using Anton.Utilities.Wrappers; [Wrapper] public readonly partial record struct Id(int Value); public class Unrelated { }";
+        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+        var originalTree = CSharpSyntaxTree.ParseText(source, parseOptions);
+        var compilation = CreateCompilation(originalTree);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new WrapperGenerator().AsSourceGenerator()],
+            parseOptions: parseOptions,
+            driverOptions: new GeneratorDriverOptions(
+                IncrementalGeneratorOutputKind.None,
+                trackIncrementalGeneratorSteps: true));
+        driver = driver.RunGenerators(compilation);
+
+        var editedTree = CSharpSyntaxTree.ParseText(
+            source.Replace("public class Unrelated", "// cosmetic edit\npublic class Unrelated", StringComparison.Ordinal),
+            parseOptions);
+        var editedCompilation = compilation.ReplaceSyntaxTree(oldTree: originalTree, newTree: editedTree);
+        driver = driver.RunGenerators(editedCompilation);
+
+        var trackedSteps = driver.GetRunResult().Results[0].TrackedSteps;
+        var outputs = trackedSteps.Values.SelectMany(static steps => steps);
+        static bool HasCachedOutput(IncrementalGeneratorRunStep step)
+        {
+            return step.Outputs.Any(output => output.Reason == IncrementalStepRunReason.Cached);
+        }
+
+        Assert.Contains(outputs, HasCachedOutput);
+    }
+
     private static GeneratedOutput Run(string source)
     {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         var syntaxTrees = ImmutableArray.Create(CSharpSyntaxTree.ParseText(source, parseOptions));
-        var references = GetReferences();
-        var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-            .WithNullableContextOptions(NullableContextOptions.Enable)
-            .WithGeneralDiagnosticOption(ReportDiagnostic.Error);
-        var compilation = CSharpCompilation.Create(
-            assemblyName: "GeneratorTests",
-            syntaxTrees: syntaxTrees,
-            references: references,
-            options: compilationOptions);
+        var compilation = CreateCompilation(syntaxTrees.ToArray());
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new WrapperGenerator().AsSourceGenerator()],
             parseOptions: parseOptions);
@@ -87,8 +123,23 @@ public sealed class WrapperGeneratorTests
             .ToImmutableArray();
         return new GeneratedOutput(
             Source: generatedSource,
+            GeneratedSourceCount: result.Results
+                .SelectMany(g => g.GeneratedSources)
+                .Count(),
             Diagnostics: diagnostics,
             CompilationErrors: compilationErrors);
+    }
+
+    private static CSharpCompilation CreateCompilation(params SyntaxTree[] syntaxTrees)
+    {
+        var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            .WithNullableContextOptions(NullableContextOptions.Enable)
+            .WithGeneralDiagnosticOption(ReportDiagnostic.Error);
+        return CSharpCompilation.Create(
+            assemblyName: "GeneratorTests",
+            syntaxTrees: syntaxTrees,
+            references: GetReferences(),
+            options: compilationOptions);
     }
 
     private static IEnumerable<MetadataReference> GetReferences()
@@ -98,8 +149,8 @@ public sealed class WrapperGeneratorTests
         return paths.Select(path => MetadataReference.CreateFromFile(path));
     }
 
-    private sealed record GeneratedOutput(string Source, ImmutableArray<Diagnostic> Diagnostics,
-        ImmutableArray<Diagnostic> CompilationErrors);
+    private sealed record GeneratedOutput(string Source, int GeneratedSourceCount,
+        ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<Diagnostic> CompilationErrors);
 
     private const string AttributeSource = "using Anton.Utilities.Wrappers;";
     private const string LegacyType = "using System; public readonly struct Legacy : IFormattable { public string ToString(string? format, IFormatProvider? provider) => \"legacy\"; }";
