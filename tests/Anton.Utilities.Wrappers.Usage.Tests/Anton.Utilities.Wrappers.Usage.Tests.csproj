@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Anton.Utilities.Wrappers/Shared/Wrappers.Shared.csproj" />
+    <ProjectReference Include="../../src/Anton.Utilities.Wrappers/SourceGenerator/Wrappers.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

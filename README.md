@@ -22,6 +22,8 @@ Reusable C# helper libraries targeting `net10.0`.
   inline/multiline code. Depends only on `Anton.Utilities.RichText`.
 - **`Anton.Utilities.RichText.Docx`** — DOCX OOXML run XML renderer with configurable style IDs
   and `<w:br />` line breaks. Depends only on `Anton.Utilities.RichText`.
+- **`Anton.Utilities.Wrappers`** — a source generator for strongly typed wrappers and optional
+  wrappers around single values.
 
 ## Development
 
