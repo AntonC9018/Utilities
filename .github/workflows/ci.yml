@@ -32,15 +32,19 @@ jobs:
         run: dotnet test Utilities.slnx -c Release --no-build --no-restore
       - name: Pack release candidates
         run: |
-          dotnet pack src/Anton.Utilities/Anton.Utilities.csproj -c Release --no-restore \
-            -p:ContinuousIntegrationBuild=true -p:RepositoryCommit=${{ github.sha }} \
-            --output artifacts/release
-          dotnet pack src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj -c Release --no-restore \
-            -p:ContinuousIntegrationBuild=true -p:RepositoryCommit=${{ github.sha }} \
-            --output artifacts/release
-          dotnet pack src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj -c Release --no-restore \
-            -p:ContinuousIntegrationBuild=true -p:RepositoryCommit=${{ github.sha }} \
-            --output artifacts/release
+          for project in \
+            src/Anton.Utilities/Anton.Utilities.csproj \
+            src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj \
+            src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj \
+            src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj \
+            src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj \
+            src/Anton.Utilities.RichText.Markdown/Anton.Utilities.RichText.Markdown.csproj \
+            src/Anton.Utilities.RichText.Docx/Anton.Utilities.RichText.Docx.csproj \
+            src/Anton.Utilities.Wrappers/SourceGenerator/Wrappers.SourceGenerator.csproj; do
+            dotnet pack "$project" -c Release --no-restore \
+              -p:ContinuousIntegrationBuild=true -p:RepositoryCommit=${{ github.sha }} \
+              --output artifacts/release
+          done
       - name: Smoke-test packed NuGet packages and record provenance
         run: python3 build/package_artifact.py artifacts/release
       - name: Retain tested main packages
