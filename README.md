@@ -1,6 +1,6 @@
 # Anton.Utilities
 
-Reusable C# helper libraries targeting `net10.0`.
+Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
 
 ## Packages
 
@@ -22,8 +22,8 @@ Reusable C# helper libraries targeting `net10.0`.
   inline/multiline code. Depends only on `Anton.Utilities.RichText`.
 - **`Anton.Utilities.RichText.Docx`** — DOCX OOXML run XML renderer with configurable style IDs
   and `<w:br />` line breaks. Depends only on `Anton.Utilities.RichText`.
-- **`Anton.Utilities.Wrappers`** — a source generator for strongly typed wrappers and optional
-  wrappers around single values.
+- **`Anton.Utilities.Wrappers`** — Roslyn source generator for strongly typed single-value wrappers
+  and optional wrappers (`[Wrapper]`). Zero external NuGet dependencies.
 
 ## Development
 
