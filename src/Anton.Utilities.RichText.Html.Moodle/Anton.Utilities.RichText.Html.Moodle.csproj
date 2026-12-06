@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.RichText.Html.Moodle</PackageId>
+    <Description>Moodle HTML renderer for Anton.Utilities.RichText AST nodes.</Description>
+    <PackageTags>utilities;richtext;html;moodle</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="../Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj" />
+    <InternalsVisibleTo Include="Anton.Utilities.RichText.Tests" />
+  </ItemGroup>
+</Project>

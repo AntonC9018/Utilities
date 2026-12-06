@@ -16,6 +16,8 @@ public sealed record DocxConverterOptions
     public string? InlineCodeStyleId { get; init; } = DefaultInlineCodeStyleId;
 
     public string? CodeBlockCharacterStyleId { get; init; } = DefaultCodeBlockCharacterStyleId;
+
+    public RichTextVisitationMap? VisitationMap { get; init; }
 }
 
 public static class DocxConverter
@@ -30,6 +32,44 @@ public static class DocxConverter
         Indent = false,
         ConformanceLevel = ConformanceLevel.Fragment,
     };
+
+    public static readonly Key<XmlWriter> WriterKey = new(new("DocxXmlWriter"));
+    public static readonly Key<DocxConverterOptions> OptionsKey = new(new("DocxConverterOptions"));
+
+    private static readonly RichTextVisitationMap DefaultVisitationMap =
+        CreateVisitationMapBuilder().Build();
+
+    public static XmlWriter GetXmlWriter(this RichTextVisitor visitor)
+    {
+        return visitor.Data.Get(WriterKey);
+    }
+
+    public static DocxConverterOptions GetDocxOptions(this RichTextVisitor visitor)
+    {
+        return visitor.Data.Get(OptionsKey);
+    }
+
+    public static RichTextVisitationMapBuilder CreateVisitationMapBuilder()
+    {
+        return RichTextVisitorDefaults.CreateBuilder()
+            .Override<PlainText>(static next => (node, visitor) =>
+            {
+                WriteStyledRun(visitor, node.Text, StyleFlags.None);
+                next(node, visitor);
+            })
+            .Override<StyledText>(static next => (node, visitor) =>
+            {
+                WriteStyledRun(visitor, node.Text, node.Style);
+                next(node, visitor);
+            })
+            .Override<MultilineCodeBlock>(static next => (node, visitor) =>
+            {
+                WriteCodeBlock(visitor, node);
+                next(node, visitor);
+            })
+            .Default<Href>()
+            .Default<RichText>();
+    }
 
     public static void ToDocxRunsXml(
         this IRichTextNode richText,
@@ -53,8 +93,10 @@ public static class DocxConverter
             WriteWordStartElement(xmlWriter, "p");
         }
 
-        var visitor = new DocxVisitor(xmlWriter, options);
-        richText.Accept(ref visitor);
+        var visitor = (options.VisitationMap ?? DefaultVisitationMap).CreateVisitor();
+        visitor.Data.Add(WriterKey, xmlWriter);
+        visitor.Data.Add(OptionsKey, options);
+        visitor.Visit(richText);
 
         if (options.WrapInParagraph)
         {
@@ -81,73 +123,40 @@ public static class DocxConverter
         return sb.ToString();
     }
 
-    private struct DocxVisitor(
-        XmlWriter writer,
-        DocxConverterOptions options) : IRichTextVisitor
+    private static void WriteCodeBlock(RichTextVisitor visitor, MultilineCodeBlock node)
     {
-        private readonly XmlWriter _writer = writer;
-        private readonly DocxConverterOptions _options = options;
-
-        public void VisitPlainText(PlainText node)
+        if (node.Code.Length == 0)
         {
-            WriteStyledRun(node.Text, StyleFlags.None);
+            return;
         }
 
-        public void VisitStyledText(StyledText node)
+        var writer = visitor.GetXmlWriter();
+        var options = visitor.GetDocxOptions();
+        WriteWordStartElement(writer, "r");
+        if (!string.IsNullOrEmpty(options.CodeBlockCharacterStyleId))
         {
-            WriteStyledRun(node.Text, node.Style);
+            WriteWordStartElement(writer, "rPr");
+            WriteWordElementWithVal(writer, localName: "rStyle", val: options.CodeBlockCharacterStyleId);
+            writer.WriteEndElement();
         }
 
-        public void VisitHref(Href node)
+        WriteTextWithLineBreaks(writer, node.Code);
+        writer.WriteEndElement();
+    }
+
+    private static void WriteStyledRun(RichTextVisitor visitor, string text, StyleFlags style)
+    {
+        if (text.Length == 0)
         {
-            node.Text.Accept(ref this);
+            return;
         }
 
-        public void VisitRichText(RichText node)
-        {
-            var items = node.Items;
-            if (items.IsDefaultOrEmpty)
-            {
-                return;
-            }
-
-            foreach (var item in items)
-            {
-                item.Accept(ref this);
-            }
-        }
-
-        public void VisitMultilineCodeBlock(MultilineCodeBlock node)
-        {
-            if (node.Code.Length == 0)
-            {
-                return;
-            }
-
-            WriteWordStartElement(_writer, "r");
-            if (!string.IsNullOrEmpty(_options.CodeBlockCharacterStyleId))
-            {
-                WriteWordStartElement(_writer, "rPr");
-                WriteWordElementWithVal(_writer, localName: "rStyle", val: _options.CodeBlockCharacterStyleId);
-                _writer.WriteEndElement();
-            }
-
-            WriteTextWithLineBreaks(_writer, node.Code);
-            _writer.WriteEndElement();
-        }
-
-        private void WriteStyledRun(string text, StyleFlags style)
-        {
-            if (text.Length == 0)
-            {
-                return;
-            }
-
-            WriteWordStartElement(_writer, "r");
-            WriteRunProperties(_writer, style, _options.InlineCodeStyleId);
-            WriteTextWithLineBreaks(_writer, text);
-            _writer.WriteEndElement();
-        }
+        var writer = visitor.GetXmlWriter();
+        var options = visitor.GetDocxOptions();
+        WriteWordStartElement(writer, "r");
+        WriteRunProperties(writer, style, options.InlineCodeStyleId);
+        WriteTextWithLineBreaks(writer, text);
+        writer.WriteEndElement();
     }
 
     private static bool HasRunProperties(StyleFlags style, string? inlineCodeStyleId)

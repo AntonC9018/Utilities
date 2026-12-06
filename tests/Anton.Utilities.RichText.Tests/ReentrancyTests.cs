@@ -1,5 +1,6 @@
 using Anton.Utilities.RichText.Docx;
 using Anton.Utilities.RichText.Html;
+using Anton.Utilities.RichText.Html.Moodle;
 using Anton.Utilities.RichText.Markdown;
 using static Anton.Utilities.RichText.RichTextFactory;
 
@@ -114,10 +115,7 @@ public sealed class ReentrancyTests
                     var doc = useA ? docA : docB;
 
                     var html = doc.ToHtmlString();
-                    var moodle = doc.ToHtmlString(new HtmlConverterOptions
-                    {
-                        MoodleInlineCodeSpacing = true,
-                    });
+                    var moodle = doc.ToMoodleHtmlString();
                     var md = doc.ToMarkdownString();
                     var docx = doc.ToDocxRunsXml();
 

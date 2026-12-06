@@ -8,50 +8,6 @@ using System.Text;
 
 namespace Anton.Utilities.RichText;
 
-public interface IRichTextVisitor
-{
-    void VisitPlainText(PlainText node);
-    void VisitStyledText(StyledText node);
-    void VisitHref(Href node);
-    void VisitRichText(RichText node);
-    void VisitMultilineCodeBlock(MultilineCodeBlock node);
-    void VisitUnknown(IRichTextNode node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        throw new UnhandledRichTextNodeException(node.GetType());
-    }
-}
-
-public static class RichTextNodeExtensions
-{
-    public static void Accept<TVisitor>(this IRichTextNode node, ref TVisitor visitor)
-        where TVisitor : IRichTextVisitor, allows ref struct
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        switch (node)
-        {
-            case PlainText plainText:
-                visitor.VisitPlainText(plainText);
-                break;
-            case StyledText styledText:
-                visitor.VisitStyledText(styledText);
-                break;
-            case Href href:
-                visitor.VisitHref(href);
-                break;
-            case RichText richText:
-                visitor.VisitRichText(richText);
-                break;
-            case MultilineCodeBlock codeBlock:
-                visitor.VisitMultilineCodeBlock(codeBlock);
-                break;
-            default:
-                visitor.VisitUnknown(node);
-                break;
-        }
-    }
-}
-
 public delegate void DefaultVisit(IRichTextNode node, RichTextVisitor visitor);
 public delegate DefaultVisit Visit(DefaultVisit next);
 public delegate void DefaultVisit<T>(T node, RichTextVisitor visitor);
@@ -558,9 +514,14 @@ public static class RichTextVisitorDefaults
 
     public static StringBuilder AddOutput(this RichTextVisitor visitor)
     {
-        var sb = new StringBuilder();
-        visitor.Data.Add(OutputKey, sb);
-        return sb;
+        return visitor.AddOutput(new StringBuilder());
+    }
+
+    public static StringBuilder AddOutput(this RichTextVisitor visitor, StringBuilder output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        visitor.Data.Add(OutputKey, output);
+        return output;
     }
 
     private static IEnumerator<IRichTextNode> GetChildren(RichText rt)

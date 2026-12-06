@@ -1,4 +1,5 @@
 using Anton.Utilities.RichText.Html;
+using Anton.Utilities.RichText.Html.Moodle;
 using static Anton.Utilities.RichText.RichTextFactory;
 
 namespace Anton.Utilities.RichText.Tests;
@@ -25,10 +26,7 @@ public sealed class HtmlConverterTests
             expected: "Pick <code>foo &lt;bar&gt;</code> or <b>baz</b>, then <i>qux</i>!",
             actual: cleanHtml);
 
-        var moodleHtml = str.ToHtmlString(new HtmlConverterOptions
-        {
-            MoodleInlineCodeSpacing = true,
-        });
+        var moodleHtml = str.ToMoodleHtmlString();
         Assert.Equal(
             expected: "Pick <code>foo&#160;&lt;bar&gt;</code> or <b>baz</b>, then <i>qux</i>!",
             actual: moodleHtml);
@@ -43,20 +41,16 @@ public sealed class HtmlConverterTests
         var trailingText = Create($"{linkedCode}after");
         var emptyLink = Href("https://example.com").Text("");
         var contentWithEmptyLink = Create($"{Code("x")}{emptyLink}after");
-        var options = new HtmlConverterOptions
-        {
-            MoodleInlineCodeSpacing = true,
-        };
 
         Assert.Equal(
             expected: "word <code>x</code> <a href=\"https://example.com/\">?details</a>",
-            actual: content.ToHtmlString(options));
+            actual: content.ToMoodleHtmlString());
         Assert.Equal(
             expected: "<a href=\"https://example.com/\">word<code> x </code></a>after",
-            actual: trailingText.ToHtmlString(options));
+            actual: trailingText.ToMoodleHtmlString());
         Assert.Equal(
             expected: "<code> x </code><a href=\"https://example.com/\"></a>after",
-            actual: contentWithEmptyLink.ToHtmlString(options));
+            actual: contentWithEmptyLink.ToMoodleHtmlString());
     }
 
     [Fact]
@@ -67,10 +61,7 @@ public sealed class HtmlConverterTests
             expected: "<b>first</b><i>second</i><code>third</code>",
             actual: adjacent.ToHtmlString());
 
-        var adjacentMoodle = adjacent.ToHtmlString(new HtmlConverterOptions
-        {
-            MoodleInlineCodeSpacing = true,
-        });
+        var adjacentMoodle = adjacent.ToMoodleHtmlString();
         Assert.Equal(
             expected: "<b>first</b><i>second</i><code> third</code>",
             actual: adjacentMoodle);
@@ -80,10 +71,7 @@ public sealed class HtmlConverterTests
             expected: "<b>first</b><i>, second</i><code></code>.",
             actual: withSeparatorAndEmpty.ToHtmlString());
 
-        var withSeparatorMoodle = withSeparatorAndEmpty.ToHtmlString(new HtmlConverterOptions
-        {
-            MoodleInlineCodeSpacing = true,
-        });
+        var withSeparatorMoodle = withSeparatorAndEmpty.ToMoodleHtmlString();
         Assert.Equal(
             expected: "<b>first</b><i>, second</i><code> </code>.",
             actual: withSeparatorMoodle);
@@ -94,10 +82,7 @@ public sealed class HtmlConverterTests
     {
         var content = Create($"plain text {Bold("bold text")} {Formula("x y")} {MultilineCode("fn main")}");
 
-        var html = content.ToHtmlString(new HtmlConverterOptions
-        {
-            MoodleInlineCodeSpacing = true,
-        });
+        var html = content.ToMoodleHtmlString();
 
         Assert.Equal(
             expected: "plain text <b>bold text</b> <code>x&#160;y</code> <pre><code>fn main</code></pre>",
@@ -137,4 +122,47 @@ public sealed class HtmlConverterTests
         Assert.Throws<ArgumentException>(
             () => Href(new Uri("relative", UriKind.Relative)).Text("bad"));
     }
+
+    [Fact]
+    public void AdjacentInlineCode_MoodleAddsExpectedPadding()
+    {
+        var adjacentCode = Create($"{Code("a")}{Code("b")}");
+        Assert.Equal(
+            expected: "<code> a </code><code> b</code>",
+            actual: adjacentCode.ToMoodleHtmlString());
+    }
+
+    [Fact]
+    public void CustomNode_CanExtendHtmlAndMoodleVisitationMaps()
+    {
+        var doc = Create($"Value: {new BadgeNode("v1")} {Code("x")}");
+
+        var htmlMap = HtmlConverter.CreateVisitationMapBuilder()
+            .Override<BadgeNode>(static next => (node, visitor) =>
+            {
+                visitor.GetOutput().Append($"<span class=\"badge\">{node.Label}</span>");
+                next(node, visitor);
+            })
+            .Build();
+
+        var moodleMap = MoodleHtmlConverter.CreateVisitationMapBuilder()
+            .Override<BadgeNode>(static next => (node, visitor) =>
+            {
+                visitor.GetOutput().Append($"<span class=\"badge\">{node.Label}</span>");
+                next(node, visitor);
+            })
+            .Build();
+
+        Assert.Equal(
+            expected: "Value: <span class=\"badge\">v1</span> <code>x</code>",
+            actual: doc.ToHtmlString(htmlMap));
+        Assert.Equal(
+            expected: "Value: <span class=\"badge\">v1</span> <code>x</code>",
+            actual: doc.ToMoodleHtmlString(moodleMap));
+
+        var ex = Assert.Throws<UnhandledRichTextNodeException>(() => doc.ToHtmlString());
+        Assert.Equal(expected: typeof(BadgeNode), actual: ex.NodeType);
+    }
+
+    private sealed record BadgeNode(string Label) : IRichTextNode;
 }

@@ -125,6 +125,31 @@ public sealed class DocxConverterTests
         Assert.Equal(expected: new[] { "rStyle", "b", "bCs" }, actual: childNames);
     }
 
+    [Fact]
+    public void CustomNode_CanExtendDocxVisitationMap()
+    {
+        var doc = Create($"A{new TabNode()}B");
+        var map = DocxConverter.CreateVisitationMapBuilder()
+            .Override<TabNode>(static next => (node, visitor) =>
+            {
+                var writer = visitor.GetXmlWriter();
+                writer.WriteStartElement("w", "r", "http://schemas.openxmlformats.org/wordprocessingml/2006/main");
+                writer.WriteStartElement("w", "tab", "http://schemas.openxmlformats.org/wordprocessingml/2006/main");
+                writer.WriteEndElement();
+                writer.WriteEndElement();
+                next(node, visitor);
+            })
+            .Build();
+
+        var xml = doc.ToDocxRunsXml(new DocxConverterOptions
+        {
+            VisitationMap = map,
+        });
+        Assert.Contains(expectedSubstring: "<w:tab />", actualString: xml);
+    }
+
+    private sealed class TabNode : IRichTextNode;
+
     private static int CountOccurrences(string value, string pattern)
     {
         int count = 0;

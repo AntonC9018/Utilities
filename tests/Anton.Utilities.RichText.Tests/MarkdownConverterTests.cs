@@ -117,4 +117,21 @@ public sealed class MarkdownConverterTests
         Assert.Throws<ArgumentException>(() => MultilineCode(code: "x", language: "c`sharp"));
         Assert.Throws<ArgumentException>(() => MultilineCode(code: "x", language: "cs\nsharp"));
     }
+
+    [Fact]
+    public void CustomNode_CanExtendMarkdownVisitationMap()
+    {
+        var doc = Create($"See {new TagNode("note")} here");
+        var map = MarkdownConverter.CreateVisitationMapBuilder()
+            .Override<TagNode>(static next => (node, visitor) =>
+            {
+                visitor.GetOutput().Append($"#{node.Name}");
+                next(node, visitor);
+            })
+            .Build();
+
+        Assert.Equal(expected: "See #note here", actual: doc.ToMarkdownString(map));
+    }
+
+    private sealed record TagNode(string Name) : IRichTextNode;
 }

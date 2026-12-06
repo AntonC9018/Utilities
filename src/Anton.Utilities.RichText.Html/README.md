@@ -1,9 +1,8 @@
 # Anton.Utilities.RichText.Html
 
 HTML renderer for `Anton.Utilities.RichText` nodes (`ToHtmlString` / `ToHtml`), producing
-clean standard HTML by default. `MoodleInlineCodeSpacing` adds the spacing Moodle needs around
-inline `Code` and `Formula` runs and replaces spaces inside those runs with non-breaking spaces.
-It does not change plain text, other styled runs, or multiline code blocks.
+clean standard HTML. Extend rendering for custom `IRichTextNode` types via
+`HtmlConverter.CreateVisitationMapBuilder()`.
 
 ## Example
 

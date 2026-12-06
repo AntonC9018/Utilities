@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj" />
     <ProjectReference Include="../../src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj" />
+    <ProjectReference Include="../../src/Anton.Utilities.RichText.Html.Moodle/Anton.Utilities.RichText.Html.Moodle.csproj" />
     <ProjectReference Include="../../src/Anton.Utilities.RichText.Markdown/Anton.Utilities.RichText.Markdown.csproj" />
     <ProjectReference Include="../../src/Anton.Utilities.RichText.Docx/Anton.Utilities.RichText.Docx.csproj" />
   </ItemGroup>
