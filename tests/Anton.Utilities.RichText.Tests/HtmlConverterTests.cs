@@ -176,5 +176,25 @@ public sealed class HtmlConverterTests
         Assert.Equal(expected: "", actual: defaultRichText.ToMoodleHtmlString());
     }
 
+    [Fact]
+    public void MoodleInlineCodeSpacing_PreservesPriorStyledTextOverride()
+    {
+        var doc = Create($"word{Code("a b")}after");
+        var map = HtmlConverter.CreateVisitationMapBuilder()
+            .Override<StyledText>(static next => (node, visitor) =>
+            {
+                var sb = visitor.GetOutput();
+                sb.Append("<span class=\"wrap\">");
+                next(node, visitor);
+                sb.Append("</span>");
+            })
+            .AddMoodleInlineCodeSpacing()
+            .Build();
+
+        Assert.Equal(
+            expected: "word<span class=\"wrap\"><code> a&#160;b </code></span>after",
+            actual: doc.ToMoodleHtmlString(map));
+    }
+
     private sealed record BadgeNode(string Label) : IRichTextNode;
 }

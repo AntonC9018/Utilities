@@ -74,9 +74,8 @@ public static class HtmlConverter
         visitor.Visit(richText);
     }
 
-    public static void AppendOpeningStyleTags(StringBuilder output, StyleFlags style)
+    private static void AppendOpeningStyleTags(StringBuilder output, StyleFlags style)
     {
-        ArgumentNullException.ThrowIfNull(output);
         foreach (var tag in StyleTags)
         {
             if ((style & tag.Mask) != 0)
@@ -88,9 +87,8 @@ public static class HtmlConverter
         }
     }
 
-    public static void AppendClosingStyleTags(StringBuilder output, StyleFlags style)
+    private static void AppendClosingStyleTags(StringBuilder output, StyleFlags style)
     {
-        ArgumentNullException.ThrowIfNull(output);
         for (int i = StyleTags.Length - 1; i >= 0; i--)
         {
             var tag = StyleTags[i];

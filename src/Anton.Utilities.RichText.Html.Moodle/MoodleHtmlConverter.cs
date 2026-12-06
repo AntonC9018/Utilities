@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Net;
 using System.Text;
 
 namespace Anton.Utilities.RichText.Html.Moodle;
@@ -46,15 +45,15 @@ public static class MoodleHtmlConverter
                     return;
                 }
 
-                HtmlConverter.AppendOpeningStyleTags(sb, node.Style);
-                if (state.NeedsLeadingSpace)
+                int startIndex = sb.Length;
+                var moodleNode = WithMoodleCodeText(node, prependSpace: state.NeedsLeadingSpace);
+                next(moodleNode, visitor);
+                int closingCodeIndex = FindLastIndexOf(sb, startIndex, "</code>");
+                if (closingCodeIndex >= 0)
                 {
-                    sb.Append(' ');
+                    state.RecordPendingTrailingSpace(closingCodeIndex);
                 }
 
-                AppendEncodedWithNbsp(sb, node.Text);
-                state.RecordPendingTrailingSpace(sb.Length);
-                HtmlConverter.AppendClosingStyleTags(sb, node.Style);
                 state.OnTextEnded(node.Text);
             })
             .Override<MultilineCodeBlock>(static next => (node, visitor) =>
@@ -94,13 +93,53 @@ public static class MoodleHtmlConverter
         visitor.Visit(richText);
     }
 
-    private static void AppendEncodedWithNbsp(StringBuilder sb, string text)
+    private static StyledText WithMoodleCodeText(StyledText node, bool prependSpace)
     {
+        bool hasSpace = node.Text.Contains(' ');
+        if (!prependSpace && !hasSpace)
+        {
+            return node;
+        }
+
         const char nonBreakingSpace = '\u00A0';
-        var withNbsp = text.Contains(' ')
-            ? text.Replace(' ', nonBreakingSpace)
-            : text;
-        sb.Append(WebUtility.HtmlEncode(withNbsp));
+        string replaced = hasSpace
+            ? node.Text.Replace(' ', nonBreakingSpace)
+            : node.Text;
+        string text = prependSpace
+            ? $" {replaced}"
+            : replaced;
+        return new StyledText
+        {
+            Text = text,
+            Style = node.Style,
+        };
+    }
+
+    private static int FindLastIndexOf(StringBuilder sb, int startIndex, string value)
+    {
+        int maxStart = sb.Length - value.Length;
+        for (int i = maxStart; i >= startIndex; i--)
+        {
+            if (MatchesAt(sb, i, value))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool MatchesAt(StringBuilder sb, int index, string value)
+    {
+        for (int j = 0; j < value.Length; j++)
+        {
+            if (sb[index + j] != value[j])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool IsSeparator(char ch)
