@@ -133,5 +133,61 @@ public sealed class MarkdownConverterTests
         Assert.Equal(expected: "See #note here", actual: doc.ToMarkdownString(map));
     }
 
+    [Fact]
+    public void CustomChildrenOverrideOnRichText_IsRespectedByMarkdownConverter()
+    {
+        var doc = Create($"original {Bold("ignored")}");
+        var replacement = Text("replacement");
+        var map = MarkdownConverter.CreateVisitationMapBuilder()
+            .Children<RichText>(_ => SingleItemEnumerator.Create(replacement))
+            .Build();
+
+        Assert.Equal(expected: "replacement", actual: doc.ToMarkdownString(map));
+    }
+
+    [Fact]
+    public void AdjacentCodeMerge_StaysAlignedWithSiblingTracking()
+    {
+        var trailing = Text("c");
+        var doc = Create($"{Code("a")}{Code("b")}{trailing}");
+        var recorded = new List<IRichTextNode?>();
+
+        var map = MarkdownConverter.CreateVisitationMapBuilder()
+            .AddSiblingTracking()
+            .Each(next => (node, visitor) =>
+            {
+                if (node is not RichText)
+                {
+                    recorded.Add(visitor.Data.GetSibling());
+                }
+
+                next(node, visitor);
+            })
+            .Build();
+
+        var visitor = map.CreateVisitor();
+        visitor.AddOutput();
+        visitor.Data.AddSiblingTracking();
+        visitor.Visit(doc);
+
+        var output = visitor.GetOutput();
+        Assert.Equal(expected: "`ab`c", actual: output.ToString());
+        Assert.Collection(
+            recorded,
+            firstSibling => Assert.Same(expected: trailing, actual: firstSibling),
+            secondSibling => Assert.Null(secondSibling));
+    }
+
+    [Fact]
+    public void DefaultRichTextItems_ConvertsAsEmpty()
+    {
+        var defaultRichText = new RichText
+        {
+            Items = default,
+        };
+
+        Assert.Equal(expected: "", actual: defaultRichText.ToMarkdownString());
+    }
+
     private sealed record TagNode(string Name) : IRichTextNode;
 }

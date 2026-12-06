@@ -241,9 +241,9 @@ public sealed class RichTextVisitationMap
 
     private readonly DefaultVisit _onUnhandled;
     private readonly FrozenDictionary<Type, Impl> _impls;
-    private static readonly CompletedEnumeratorT CompletedEnumerator = new();
+    internal static readonly CompletedEnumeratorT CompletedEnumerator = new();
 
-    private sealed class CompletedEnumeratorT : IEnumerator<IRichTextNode>
+    internal sealed class CompletedEnumeratorT : IEnumerator<IRichTextNode>
     {
         public bool MoveNext() => false;
         public void Reset()
@@ -526,7 +526,11 @@ public static class RichTextVisitorDefaults
 
     private static IEnumerator<IRichTextNode> GetChildren(RichText rt)
     {
-        Debug.Assert(!rt.Items.IsDefault, "RichText.Items must not be default.");
+        if (rt.Items.IsDefaultOrEmpty)
+        {
+            return RichTextVisitationMap.CompletedEnumerator;
+        }
+
         return ((IEnumerable<IRichTextNode>) rt.Items).GetEnumerator();
     }
 

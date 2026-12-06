@@ -164,5 +164,17 @@ public sealed class HtmlConverterTests
         Assert.Equal(expected: typeof(BadgeNode), actual: ex.NodeType);
     }
 
+    [Fact]
+    public void DefaultRichTextItems_ConvertsAsEmpty()
+    {
+        var defaultRichText = new RichText
+        {
+            Items = default,
+        };
+
+        Assert.Equal(expected: "", actual: defaultRichText.ToHtmlString());
+        Assert.Equal(expected: "", actual: defaultRichText.ToMoodleHtmlString());
+    }
+
     private sealed record BadgeNode(string Label) : IRichTextNode;
 }

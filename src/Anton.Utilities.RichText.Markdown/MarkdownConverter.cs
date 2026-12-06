@@ -33,31 +33,7 @@ public static class MarkdownConverter
                 sb.Append(node.Url.AbsoluteUri);
                 sb.Append(">)");
             })
-            .Override<RichText>(static _ => (node, visitor) =>
-            {
-                var items = node.Items;
-                if (items.IsDefaultOrEmpty)
-                {
-                    return;
-                }
-
-                for (int i = 0; i < items.Length; i++)
-                {
-                    if (visitor.Data.Action != VisitationAction.Recurse)
-                    {
-                        return;
-                    }
-
-                    var item = items[i];
-                    if (TryMergeAdjacentInlineCode(items, ref i, out var merged))
-                    {
-                        visitor.Visit(merged);
-                        continue;
-                    }
-
-                    visitor.Visit(item);
-                }
-            })
+            .Children<RichText>(GetMergedChildren)
             .Override<MultilineCodeBlock>(static next => (node, visitor) =>
             {
                 AppendMultilineCodeBlock(visitor.GetOutput(), node);
@@ -86,6 +62,26 @@ public static class MarkdownConverter
         var visitor = (visitationMap ?? DefaultVisitationMap).CreateVisitor();
         visitor.AddOutput(output);
         visitor.Visit(richText);
+    }
+
+    private static IEnumerator<IRichTextNode> GetMergedChildren(RichText node)
+    {
+        var items = node.Items;
+        if (items.IsDefaultOrEmpty)
+        {
+            yield break;
+        }
+
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (TryMergeAdjacentInlineCode(items, ref i, out var merged))
+            {
+                yield return merged;
+                continue;
+            }
+
+            yield return items[i];
+        }
     }
 
     private static bool TryMergeAdjacentInlineCode(

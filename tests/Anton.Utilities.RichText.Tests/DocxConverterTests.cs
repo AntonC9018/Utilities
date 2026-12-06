@@ -148,6 +148,17 @@ public sealed class DocxConverterTests
         Assert.Contains(expectedSubstring: "<w:tab />", actualString: xml);
     }
 
+    [Fact]
+    public void DefaultRichTextItems_ConvertsAsEmpty()
+    {
+        var defaultRichText = new RichText
+        {
+            Items = default,
+        };
+
+        Assert.Equal(expected: "", actual: defaultRichText.ToDocxRunsXml());
+    }
+
     private sealed class TabNode : IRichTextNode;
 
     private static int CountOccurrences(string value, string pattern)
