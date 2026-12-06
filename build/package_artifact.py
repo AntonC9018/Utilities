@@ -19,6 +19,7 @@ PACKAGES = (
     ("Anton.Utilities.DependencyInjection", "src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj"),
     ("Anton.Utilities.RichText", "src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj"),
     ("Anton.Utilities.RichText.Html", "src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj"),
+    ("Anton.Utilities.RichText.Html.Moodle", "src/Anton.Utilities.RichText.Html.Moodle/Anton.Utilities.RichText.Html.Moodle.csproj"),
     ("Anton.Utilities.RichText.Markdown", "src/Anton.Utilities.RichText.Markdown/Anton.Utilities.RichText.Markdown.csproj"),
     ("Anton.Utilities.RichText.Docx", "src/Anton.Utilities.RichText.Docx/Anton.Utilities.RichText.Docx.csproj"),
     ("Anton.Utilities.Wrappers", "src/Anton.Utilities.Wrappers/SourceGenerator/Wrappers.SourceGenerator.csproj"),
@@ -30,6 +31,7 @@ EXPECTED_DEPENDENCIES = {
     "Anton.Utilities.DependencyInjection": frozenset({"Microsoft.Extensions.DependencyInjection"}),
     "Anton.Utilities.RichText": frozenset({"Anton.Utilities"}),
     "Anton.Utilities.RichText.Html": frozenset({"Anton.Utilities.RichText"}),
+    "Anton.Utilities.RichText.Html.Moodle": frozenset({"Anton.Utilities.RichText.Html"}),
     "Anton.Utilities.RichText.Markdown": frozenset({"Anton.Utilities.RichText"}),
     "Anton.Utilities.RichText.Docx": frozenset({"Anton.Utilities.RichText"}),
     "Anton.Utilities.Wrappers": frozenset(),
@@ -157,6 +159,7 @@ using Anton.Utilities.Parsing;
 using Anton.Utilities.RichText;
 using Anton.Utilities.RichText.Docx;
 using Anton.Utilities.RichText.Html;
+using Anton.Utilities.RichText.Html.Moodle;
 using Anton.Utilities.RichText.Markdown;
 using Anton.Utilities.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
@@ -216,6 +219,12 @@ var html = richText.ToHtmlString();
 if (html != "See <b>docs</b> and <code>a_b</code>\\n")
 {
     throw new InvalidOperationException($"Unexpected HTML: {html}");
+}
+
+var moodleHtml = Create($"Pick {Code("a b")}.").ToMoodleHtmlString();
+if (moodleHtml != "Pick <code>a&#160;b</code>.")
+{
+    throw new InvalidOperationException($"Unexpected Moodle HTML: {moodleHtml}");
 }
 
 var markdown = richText.ToMarkdownString();

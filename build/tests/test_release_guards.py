@@ -324,7 +324,7 @@ class ReleaseGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No successful main push"):
             self.invoke_release(runs=[])
 
-    def test_package_metadata_validates_all_eight_packages_and_rejects_drift(self):
+    def test_package_metadata_validates_all_packages_and_rejects_drift(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             for package_id, _ in PACKAGES:

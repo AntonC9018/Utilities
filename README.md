@@ -14,10 +14,12 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
   `Microsoft.Extensions.DependencyInjection` registration helpers, generic reflection helpers, and
   `ScopePlans`. Depends only on `Microsoft.Extensions.DependencyInjection`.
 - **`Anton.Utilities.RichText`** — Rich text AST nodes, `RichTextBuilder`,
-  `RichTextInterpolatedStringHandler`, `RichTextFactory`, `IRichTextVisitor`, and
-  `RichTextVisitationMap`. Depends only on `Anton.Utilities`.
-- **`Anton.Utilities.RichText.Html`** — Clean standard HTML renderer for `Anton.Utilities.RichText`
-  with an explicit `MoodleInlineCodeSpacing` opt-in. Depends only on `Anton.Utilities.RichText`.
+  `RichTextInterpolatedStringHandler`, `RichTextFactory`, `RichTextVisitationMap`, and
+  `SiblingTracking`. Depends only on `Anton.Utilities`.
+- **`Anton.Utilities.RichText.Html`** — Clean standard HTML renderer for `Anton.Utilities.RichText`.
+  Depends only on `Anton.Utilities.RichText`.
+- **`Anton.Utilities.RichText.Html.Moodle`** — Moodle inline-code HTML renderer layered on
+  `Anton.Utilities.RichText.Html`. Depends only on `Anton.Utilities.RichText.Html`.
 - **`Anton.Utilities.RichText.Markdown`** — Markdown renderer with fenced code blocks and unescaped
   inline/multiline code. Depends only on `Anton.Utilities.RichText`.
 - **`Anton.Utilities.RichText.Docx`** — DOCX OOXML run XML renderer with configurable style IDs

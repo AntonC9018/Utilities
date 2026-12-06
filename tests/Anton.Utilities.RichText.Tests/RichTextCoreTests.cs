@@ -279,9 +279,6 @@ public sealed class RichTextCoreTests
 
         Assert.Throws<ArgumentNullException>(() => visitor.Visit(null!));
 
-        var countingVisitor = new CountingStructVisitor();
-        Assert.Throws<ArgumentNullException>(() => ((IRichTextNode) null!).Accept(ref countingVisitor));
-
         Assert.Throws<ArgumentNullException>(() => Bold(null!));
         Assert.Throws<ArgumentNullException>(() => Text(null!));
         Assert.Throws<ArgumentNullException>(() => MultilineCode(null!));
@@ -292,52 +289,68 @@ public sealed class RichTextCoreTests
     }
 
     [Fact]
-    public void StructVisitor_DispatchesAllBuiltInNodesAndRejectsUnknown()
+    public void VisitationMap_DispatchesBuiltInAndCustomNodesAndRejectsUnhandled()
     {
+        int plainCount = 0;
+        int styledCount = 0;
+        int hrefCount = 0;
+        int richTextCount = 0;
+        int codeBlockCount = 0;
+        int customCount = 0;
+
+        var map = RichTextVisitorDefaults.CreateBuilder()
+            .Override<PlainText>(next => (node, visitor) =>
+            {
+                plainCount++;
+                next(node, visitor);
+            })
+            .Override<StyledText>(next => (node, visitor) =>
+            {
+                styledCount++;
+                next(node, visitor);
+            })
+            .Override<Href>(next => (node, visitor) =>
+            {
+                hrefCount++;
+                next(node, visitor);
+            })
+            .Override<RichText>(next => (node, visitor) =>
+            {
+                richTextCount++;
+                next(node, visitor);
+            })
+            .Override<MultilineCodeBlock>(next => (node, visitor) =>
+            {
+                codeBlockCount++;
+                next(node, visitor);
+            })
+            .Override<CustomRichTextNode>(next => (node, visitor) =>
+            {
+                customCount++;
+                next(node, visitor);
+            })
+            .Build();
+
         var link = Href("https://example.com")
             .Text("c");
-        var doc = Create($"a{Bold("b")}{link}{MultilineCode("d")}");
-        var visitor = new CountingStructVisitor();
-        doc.Accept(ref visitor);
+        var custom = new CustomRichTextNode();
+        var doc = Create($"a{Bold("b")}{link}{MultilineCode("d")}{custom}");
+        map.CreateVisitor().Visit(doc);
 
-        Assert.Equal(expected: 2, actual: visitor.PlainCount);
-        Assert.Equal(expected: 1, actual: visitor.StyledCount);
-        Assert.Equal(expected: 1, actual: visitor.HrefCount);
-        Assert.Equal(expected: 1, actual: visitor.RichTextCount);
-        Assert.Equal(expected: 1, actual: visitor.CodeBlockCount);
+        Assert.Equal(expected: 2, actual: plainCount);
+        Assert.Equal(expected: 1, actual: styledCount);
+        Assert.Equal(expected: 1, actual: hrefCount);
+        Assert.Equal(expected: 1, actual: richTextCount);
+        Assert.Equal(expected: 1, actual: codeBlockCount);
+        Assert.Equal(expected: 1, actual: customCount);
 
-        var unknown = new CustomRichTextNode();
-        var ex = Assert.Throws<UnhandledRichTextNodeException>(() => unknown.Accept(ref visitor));
-        Assert.Equal(expected: typeof(CustomRichTextNode), actual: ex.NodeType);
-    }
-
-    private struct CountingStructVisitor : IRichTextVisitor
-    {
-        public int PlainCount;
-        public int StyledCount;
-        public int HrefCount;
-        public int RichTextCount;
-        public int CodeBlockCount;
-
-        public void VisitPlainText(PlainText node) => PlainCount++;
-        public void VisitStyledText(StyledText node) => StyledCount++;
-        public void VisitHref(Href node)
-        {
-            HrefCount++;
-            node.Text.Accept(ref this);
-        }
-
-        public void VisitRichText(RichText node)
-        {
-            RichTextCount++;
-            foreach (var item in node.Items)
-            {
-                item.Accept(ref this);
-            }
-        }
-
-        public void VisitMultilineCodeBlock(MultilineCodeBlock node) => CodeBlockCount++;
+        var unknown = new UnregisteredRichTextNode();
+        var unknownVisitor = map.CreateVisitor();
+        var ex = Assert.Throws<UnhandledRichTextNodeException>(() => unknownVisitor.Visit(unknown));
+        Assert.Equal(expected: typeof(UnregisteredRichTextNode), actual: ex.NodeType);
     }
 
     private sealed class CustomRichTextNode : IRichTextNode;
+
+    private sealed class UnregisteredRichTextNode : IRichTextNode;
 }
