@@ -184,6 +184,22 @@ public sealed class CommandServicesTests
     }
 
     [Fact]
+    public void CommandThatTakesAScopeValueIsAPlanError()
+    {
+        var services = CreateServices();
+        services.AddCommand<TakesSchedule>();
+
+        var errors = services.FindPlanErrors();
+
+        Assert.All(errors, e => Assert.Equal(expected: ScopePlanIssueKind.OutsidePlannedScope, actual: e.Kind));
+        var values = errors.Select(e => e.Related[0].Type);
+        Assert.Equal(expected: [typeof(Source), typeof(Schedule)], actual: values);
+
+        services.ReplaceScopeValue(new Schedule("fixed"));
+        Assert.Empty(services.FindPlanErrors());
+    }
+
+    [Fact]
     public void ScopePlansMustBeAdded()
     {
         var runner = new AppRunner<App>();
@@ -212,6 +228,11 @@ public sealed class CommandServicesTests
         {
             _ = log;
         }
+    }
+
+    private sealed class TakesSchedule(Schedule schedule)
+    {
+        public Schedule Schedule => schedule;
     }
 
     private sealed class TakesKeyed

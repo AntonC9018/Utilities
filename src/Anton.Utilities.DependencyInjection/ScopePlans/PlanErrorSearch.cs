@@ -34,17 +34,27 @@ internal sealed class PlanErrorSearch(ScopePlanGraph graph)
 
     private void CheckDependencies(ExternalConsumer consumer)
     {
+        var subject = ScopeNode.Unkeyed(consumer.Type);
         foreach (var dependency in consumer.Dependencies)
         {
             var node = ScopeNode.Unkeyed(dependency);
             var info = graph.GetNode(node);
             if (info.Kind == ScopeNodeKind.Missing)
             {
-                var subject = ScopeNode.Unkeyed(consumer.Type);
                 AddError(new(ScopePlanIssueKind.MissingRegistration, subject, [node]));
             }
             CheckClosure(info.Closure);
+            foreach (var value in ScopeValuesIn(info.Closure))
+            {
+                AddError(new(ScopePlanIssueKind.OutsidePlannedScope, subject, [value]));
+            }
         }
+    }
+
+    private static IEnumerable<ScopeNode> ScopeValuesIn(ScopeClosure closure)
+    {
+        var initialized = closure.InitializedValues.Select(ScopeNode.Unkeyed);
+        return closure.Seeds.Concat(initialized);
     }
 
     private void CheckClosure(ScopeClosure closure)

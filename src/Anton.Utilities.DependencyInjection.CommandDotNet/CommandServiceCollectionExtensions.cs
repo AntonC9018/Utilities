@@ -21,7 +21,8 @@ public static class CommandServiceCollectionExtensions
     /// <summary>
     /// Registers a command class, whose constructor parameters then come from the invocation scope of
     /// each run. CommandDotNet creates the command and disposes it after that scope has ended, so a
-    /// command should not own resources. Repeated calls are harmless.
+    /// command should not own resources. Seeds and initialized values belong to the handlers it opens,
+    /// so it cannot take them itself. Repeated calls are harmless.
     /// </summary>
     /// <remarks>
     /// A type the constructor takes can no longer be an argument of a command method.

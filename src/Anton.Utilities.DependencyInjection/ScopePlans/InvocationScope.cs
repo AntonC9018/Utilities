@@ -17,9 +17,9 @@ public sealed class InvocationScope : IAsyncDisposable
         _scope.State.SharedInputs = sharedInputs;
     }
 
-    public static ValueTask<InvocationScope> OpenAsync(IServiceProvider root)
+    public static async ValueTask<InvocationScope> OpenAsync(IServiceProvider root)
     {
-        return OpenAsync(root, sharedInputs: null);
+        return await OpenAsync(root, sharedInputs: null);
     }
 
     /// <param name="root">The root container.</param>

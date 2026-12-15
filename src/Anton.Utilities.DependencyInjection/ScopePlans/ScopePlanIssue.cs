@@ -14,6 +14,11 @@ public enum ScopePlanIssueKind
     /// <summary>An interface, an abstract class or a class without a public constructor.</summary>
     NoConstructor,
 
+    /// <summary>
+    /// An external consumer needs a seed or an initialized value, which only planned scopes have.
+    /// </summary>
+    OutsidePlannedScope,
+
     ServiceLocator,
     LambdaRegistration,
 }
@@ -75,6 +80,8 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
             ScopePlanIssueKind.AmbiguousConstructor =>
                 $"{Subject} has several constructors that can be satisfied, and none of them is the clear choice",
             ScopePlanIssueKind.NoConstructor => $"{Subject} cannot be created: it has no public constructor",
+            ScopePlanIssueKind.OutsidePlannedScope =>
+                $"{Subject} needs {Related[0]}, which only handlers opened in a planned scope can take",
             ScopePlanIssueKind.ServiceLocator =>
                 $"{Subject} injects {Related[0]}: what it resolves is invisible to the plan",
             ScopePlanIssueKind.LambdaRegistration =>

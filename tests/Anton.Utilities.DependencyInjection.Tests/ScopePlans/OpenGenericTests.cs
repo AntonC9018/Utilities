@@ -1,0 +1,64 @@
+using Anton.Utilities.DependencyInjection.ScopePlans;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Anton.Utilities.DependencyInjection.Tests.ScopePlans;
+
+/// <summary>The plan finds the registrations that Microsoft DI resolves for a closed generic.</summary>
+public sealed class OpenGenericTests
+{
+    private interface IRepo<T>;
+
+    private sealed class ValueRepo<T> : IRepo<T>
+        where T : struct;
+
+    private sealed class NeedsQuery<T>(LessonQuery query) : IRepo<T>
+    {
+        public LessonQuery Query => query;
+    }
+
+    private sealed class NeedsSource(SourceArgs source) : IRepo<string>
+    {
+        public SourceArgs Source => source;
+    }
+
+    private static ScopePlanGraph GraphOf(Action<IServiceCollection> register)
+    {
+        var services = new ServiceCollection();
+        services.AddScopePlans();
+        services.AddSeed<LessonQuery>();
+        services.AddSeed<SourceArgs>();
+        register(services);
+        using var root = services.BuildServiceProvider();
+        return root.GetRequiredService<ScopePlanGraph>();
+    }
+
+    [Fact]
+    public void CollectionSkipsARegistrationWhoseConstraintTheTypeBreaks()
+    {
+        var graph = GraphOf(static s => s.AddScoped(serviceType: typeof(IRepo<>), implementationType: typeof(ValueRepo<>)));
+
+        var all = graph.GetNode(ScopeNode.Unkeyed(typeof(IEnumerable<IRepo<string>>)));
+        var single = graph.GetNode(ScopeNode.Unkeyed(typeof(IRepo<string>)));
+
+        Assert.Empty(all.Closure.Issues);
+        Assert.Equal(expected: ScopeNodeKind.Missing, actual: single.Kind);
+    }
+
+    [Fact]
+    public void CollectionHasExactAndOpenRegistrationsInOrder()
+    {
+        var graph = GraphOf(static s =>
+        {
+            s.AddScoped(serviceType: typeof(IRepo<>), implementationType: typeof(NeedsQuery<>));
+            s.AddScoped<IRepo<string>, NeedsSource>();
+        });
+
+        var all = graph.GetNode(ScopeNode.Unkeyed(typeof(IEnumerable<IRepo<string>>)));
+        var single = graph.GetNode(ScopeNode.Unkeyed(typeof(IRepo<string>)));
+
+        var query = ScopeNode.Unkeyed(typeof(LessonQuery));
+        var source = ScopeNode.Unkeyed(typeof(SourceArgs));
+        Assert.Equal(expected: [query, source], actual: all.Closure.Seeds);
+        Assert.Equal(expected: [source], actual: single.Closure.Seeds);
+    }
+}

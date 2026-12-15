@@ -233,7 +233,8 @@ public static class ScopePlanServiceCollectionExtensions
 
     /// <summary>
     /// Declares a class that something other than the container creates, taking
-    /// <paramref name="dependencies"/> from it, so <see cref="FindPlanErrors"/> checks them.
+    /// <paramref name="dependencies"/> from the root container or an invocation scope, so
+    /// <see cref="FindPlanErrors"/> checks them.
     /// </summary>
     public static IServiceCollection AddExternalConsumer(
         this IServiceCollection services,
