@@ -2,7 +2,11 @@ using System.Collections.Immutable;
 
 namespace Anton.Utilities.DependencyInjection.ScopePlans;
 
-public abstract class ScopePlanException : InvalidOperationException
+/// <summary>
+/// Every exception scope plans throw. Not an <see cref="InvalidOperationException"/>, because some
+/// report a failed cleanup rather than a misuse.
+/// </summary>
+public abstract class ScopePlanException : Exception
 {
     protected ScopePlanException(string message)
         : base(message)
@@ -101,12 +105,22 @@ public sealed class ScopeResourcesClosedException(Type resourceType)
 /// operation's own failure, which decides the outcome; <see cref="CleanupExceptions"/> are reported
 /// alongside it, in the order they happened.
 /// </summary>
-public sealed class CleanupAfterFailureException(Exception failure, ImmutableArray<Exception> cleanupExceptions)
-    : Exception($"{failure.Message} Cleaning up afterwards failed {cleanupExceptions.Length} time(s).", failure)
+/// <remarks>
+/// <see cref="Failure"/> is never one of these itself, so <see cref="FailureOf"/> always reaches the
+/// failure that decides the outcome.
+/// </remarks>
+public sealed class CleanupAfterFailureException : ScopePlanException
 {
-    public Exception Failure { get; } = failure;
+    private CleanupAfterFailureException(Exception failure, ImmutableArray<Exception> cleanupExceptions)
+        : base($"{failure.Message} Cleaning up afterwards failed {cleanupExceptions.Length} time(s).", failure)
+    {
+        Failure = failure;
+        CleanupExceptions = cleanupExceptions;
+    }
 
-    public ImmutableArray<Exception> CleanupExceptions { get; } = cleanupExceptions;
+    public Exception Failure { get; }
+
+    public ImmutableArray<Exception> CleanupExceptions { get; }
 
     /// <summary>
     /// Pairs <paramref name="failure"/> with <paramref name="cleanupExceptions"/>. A failure that

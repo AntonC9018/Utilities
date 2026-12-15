@@ -20,10 +20,12 @@ internal readonly record struct ScopeEnding(Task<Exception?> Completion, bool St
 
 /// <summary>
 /// Per-scope bookkeeping: the values a fork can inherit, open forks and resources.
-/// A planned scope ends through <see cref="EndAsync"/>, run once for its owner and its parent
-/// alike, and so does an <see cref="InvocationScope"/>. A raw scope ends when Microsoft DI
-/// disposes it, which a failing service can prevent.
+/// A scope ends once, through <see cref="EndAsync"/>, whoever asks first. An <see cref="OwnedScope"/>
+/// is ended by its owner or its parent, and disposes its services as one step of that ending.
+/// A raw Microsoft DI scope has no such owner: it ends when the container disposes it, which a
+/// failing service can prevent.
 /// </summary>
+/// <remarks>Public only because the container creates <see cref="ScopeForkFactory{THandler}"/> from it.</remarks>
 public sealed class ScopeState : IAsyncDisposable
 {
     private readonly Lock _lock = new();
@@ -33,15 +35,22 @@ public sealed class ScopeState : IAsyncDisposable
     private Type? _root;
     private Func<CleanupFailures, ValueTask>? _disposeServices;
     private TaskCompletionSource<Exception?>? _ending;
+    private ImmutableDictionary<ScopeNode, object> _values = ImmutableDictionary<ScopeNode, object>.Empty;
 
-    internal Dictionary<ScopeNode, object> Values { get; } = [];
+    /// <summary>
+    /// A snapshot of the seeds and initialized values filled so far. Only this scope's opening adds
+    /// to it, while forks of this scope may read it from other threads.
+    /// </summary>
+    internal ImmutableDictionary<ScopeNode, object> Values => Volatile.Read(ref _values);
+
+    /// <summary>Supplies seeds to every fork opened directly from this scope, before the opener's own.</summary>
+    internal Action<ScopeInputs>? SharedInputs { get; set; }
 
     internal ScopeResources Resources { get; } = new();
 
     /// <summary>
-    /// Makes the scope's owner end it through <see cref="EndAsync"/>, which disposes the services
-    /// with <paramref name="disposeServices"/> after the forks and before the resources.
-    /// Microsoft DI disposing the scope then no longer ends it.
+    /// Makes ending this scope dispose its services with <paramref name="disposeServices"/>, after
+    /// the forks and before the resources.
     /// </summary>
     internal void UseServicesTeardown(Func<CleanupFailures, ValueTask> disposeServices)
     {
@@ -54,7 +63,7 @@ public sealed class ScopeState : IAsyncDisposable
     /// and its container cannot be disposed, between the check and the registration.
     /// Fails once this scope has started ending.
     /// </summary>
-    internal ScopeState AttachFork(Type root, Func<ScopeState> createFork)
+    internal OwnedScope AttachFork(Type root, Func<OwnedScope> createFork)
     {
         lock (_lock)
         {
@@ -63,42 +72,55 @@ public sealed class ScopeState : IAsyncDisposable
                 throw new ParentScopeEndedException(root);
             }
             var fork = createFork();
-            fork._parent = this;
-            fork._root = root;
-            _openForks.Add(fork);
+            var state = fork.State;
+            state._parent = this;
+            state._root = root;
+            _openForks.Add(state);
             return fork;
         }
     }
 
-    /// <summary>
-    /// Settles a fork that will not be returned, and tells whether its parent had started ending
-    /// by then. The opener first starts ending the fork, so a parent waiting for it joins that
-    /// ending and never reports the fork as left open.
-    /// </summary>
-    internal bool SettleUnpublished()
+    internal void AddValue(ScopeNode node, object value)
     {
-        var parent = _parent!;
-        TaskCompletionSource<Exception?>? parentEnding;
-        lock (parent._lock)
+        if (!ImmutableInterlocked.TryAdd(ref _values, node, value))
         {
-            _openSettled.TrySetResult();
-            parentEnding = parent._ending;
+            throw new ScopeValueAlreadyFilledException(node.Type);
         }
-        if (parentEnding is null)
-        {
-            return false;
-        }
-        return true;
     }
 
     /// <summary>
-    /// Settles this fork as returned to its opener, unless the parent has started ending.
+    /// Settles a scope that will not be returned, and tells whether its parent, if any, had started
+    /// ending by then. The opener first starts ending the scope, so a parent waiting for it joins
+    /// that ending and never reports it as a fork left open.
+    /// </summary>
+    internal bool SettleUnpublished()
+    {
+        if (_parent is not { } parent)
+        {
+            return false;
+        }
+        lock (parent._lock)
+        {
+            _openSettled.TrySetResult();
+            if (parent._ending is null)
+            {
+                return false;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Settles this scope as returned to its opener, unless its parent has started ending.
     /// Checking and settling under the parent's lock means a parent that starts ending either
     /// sees the fork returned, and ends it as left open, or makes this fail.
     /// </summary>
     internal bool TryPublish()
     {
-        var parent = _parent!;
+        if (_parent is not { } parent)
+        {
+            return true;
+        }
         lock (parent._lock)
         {
             if (parent._ending is not null)
@@ -200,15 +222,15 @@ public sealed class ScopeState : IAsyncDisposable
     }
 
     /// <summary>
-    /// Microsoft DI disposing the scope. A planned or invocation scope is already ending through
-    /// its owner, which disposes the services as one of its steps, so only a raw scope ends here.
+    /// The container disposing the scope's services. For a raw scope this starts the ending. Otherwise
+    /// it is a step of an ending already running, so waiting for that ending would never finish.
     /// </summary>
-    public async ValueTask DisposeAsync()
+    async ValueTask IAsyncDisposable.DisposeAsync()
     {
-        if (_disposeServices is not null)
+        var ending = EndAsync();
+        if (ending.StartedHere)
         {
-            return;
+            await ending.ThrowIfStartedHereAndFailed();
         }
-        await EndAsync().ThrowIfStartedHereAndFailed();
     }
 }

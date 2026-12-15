@@ -48,6 +48,15 @@ internal sealed class ServiceIndex
         }
     }
 
+    /// <summary>Registered services in registration order, without open generics.</summary>
+    public IEnumerable<ScopeNode> ClosedServices()
+    {
+        return _positions
+            .OrderBy(p => p.Value)
+            .Select(p => p.Key)
+            .Where(n => !n.Type.IsGenericTypeDefinition);
+    }
+
     /// <summary>The registration Microsoft DI resolves for a single service: the last one.</summary>
     public ServiceRecipe Find(ScopeNode node)
     {

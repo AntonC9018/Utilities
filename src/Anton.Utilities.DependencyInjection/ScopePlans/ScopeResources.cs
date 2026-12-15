@@ -5,6 +5,7 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 /// them never see them closed. An initializer adds its resource here and returns a non-disposable
 /// value that uses it.
 /// </summary>
+[ScopeInfrastructure]
 public sealed class ScopeResources
 {
     private readonly Lock _lock = new();

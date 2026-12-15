@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Anton.Utilities.DependencyInjection.ScopePlans;
@@ -81,6 +80,11 @@ public sealed class ScopePlanGraph
 
     internal ScopeValueCatalog Values { get; }
 
+    internal IEnumerable<ScopeNode> RegisteredServices()
+    {
+        return _index.ClosedServices();
+    }
+
     public ScopePlan GetPlan(Type root)
     {
         lock (_lock)
@@ -108,10 +112,14 @@ public sealed class ScopePlanGraph
         }
     }
 
-    private readonly record struct NodeDescription(ScopeNodeKind Kind, ImmutableArray<ScopeNode> Inputs)
-    {
-        public bool HasLambdaMember { get; init; }
-    }
+    /// <param name="Problems">Problems of the node itself, rather than of an input.</param>
+    private readonly record struct NodeDescription(
+        ScopeNodeKind Kind,
+        ImmutableArray<ScopeNode> Inputs,
+        ImmutableArray<ScopePlanIssue> Problems);
+
+    /// <summary>What an implementation, factory or initializer takes, and why it cannot be created.</summary>
+    private readonly record struct Creation(ImmutableArray<ScopeNode> Inputs, ImmutableArray<ScopePlanIssue> Problems);
 
     private sealed class WalkEntry(ScopeNode node, NodeDescription description, int index)
     {
@@ -132,6 +140,7 @@ public sealed class ScopePlanGraph
     /// </summary>
     private sealed class Walk(ScopePlanGraph graph)
     {
+        private readonly ConstructorReader _constructors = new(graph.CanResolve);
         private readonly Dictionary<ScopeNode, WalkEntry> _entries = [];
         private readonly Stack<WalkEntry> _component = new();
 
@@ -151,7 +160,8 @@ public sealed class ScopePlanGraph
                 }
                 return graph._nodes[root].Closure;
             }
-            var activated = new NodeDescription(ScopeNodeKind.Service, ImplementationInputs(root.Type, key: null));
+            var creation = CreationOf(root.Type, _constructors.ReadActivated(root.Type));
+            var activated = new NodeDescription(ScopeNodeKind.Service, creation.Inputs, creation.Problems);
             foreach (var input in activated.Inputs)
             {
                 Visit(input);
@@ -302,19 +312,20 @@ public sealed class ScopePlanGraph
             {
                 return DescribeValue(value);
             }
-            if (IsInfrastructure(node.Type))
+            if (ContainerServices.KindOf(node) is { } containerKind)
             {
-                return new(ScopeNodeKind.Infrastructure, []);
-            }
-            if (IsServiceLocator(node.Type))
-            {
-                return new(ScopeNodeKind.ServiceLocator, []);
+                return WithoutInputs(containerKind);
             }
             if (TryGetCollectionElement(node: node, element: out var element))
             {
-                return DescribeCollection(element);
+                return DescribeCollection(collection: node, element: element);
             }
             return DescribeService(node);
+        }
+
+        private static NodeDescription WithoutInputs(ScopeNodeKind kind)
+        {
+            return new(kind, Inputs: [], Problems: []);
         }
 
         private NodeDescription DescribeValue(ScopeValueRegistration value)
@@ -322,13 +333,15 @@ public sealed class ScopePlanGraph
             var kind = value.Kind switch
             {
                 ScopeValueKind.Seed => ScopeNodeKind.Seed,
-                ScopeValueKind.Derived => ScopeNodeKind.Derived,
-                _ => ScopeNodeKind.Initialized,
+                ScopeValueKind.Initialized => ScopeNodeKind.Initialized,
+                _ => ScopeNodeKind.Derived,
             };
-            ImmutableArray<ScopeNode> inputs = value.FactoryOrInitializer is { } producer
-                ? ImplementationInputs(producer, key: null)
-                : [];
-            return new(kind, inputs);
+            if (value.FactoryOrInitializer is not { } producer)
+            {
+                return WithoutInputs(kind);
+            }
+            var creation = RegisteredCreation(producer, key: null);
+            return new(kind, creation.Inputs, creation.Problems);
         }
 
         private NodeDescription DescribeService(ScopeNode node)
@@ -337,40 +350,39 @@ public sealed class ScopePlanGraph
             switch (recipe.Source)
             {
                 case ServiceSource.Missing:
-                    return new(ScopeNodeKind.Missing, []);
+                    return WithoutInputs(ScopeNodeKind.Missing);
                 case ServiceSource.Singleton:
-                    return new(ScopeNodeKind.Singleton, []);
+                    return WithoutInputs(ScopeNodeKind.Singleton);
                 case ServiceSource.Lambda:
                     // A lambda has no implementation type, so its hidden needs are keyed by the service.
-                    return new(ScopeNodeKind.Lambda, HiddenNeeds(node.Type));
+                    return new(ScopeNodeKind.Lambda, HiddenNeeds(node.Type), Problems: []);
                 default:
-                    var inputs = ImplementationInputs(recipe.Implementation!, node.Key);
-                    return new(ScopeNodeKind.Service, inputs);
+                    var creation = RegisteredCreation(recipe.Implementation!, node.Key);
+                    return new(ScopeNodeKind.Service, creation.Inputs, creation.Problems);
             }
         }
 
-        private NodeDescription DescribeCollection(ScopeNode element)
+        private NodeDescription DescribeCollection(ScopeNode collection, ScopeNode element)
         {
             var inputs = new List<ScopeNode>();
-            bool hasLambdaMember = false;
+            var problems = new List<ScopePlanIssue>();
             foreach (var recipe in graph._index.FindEach(element))
             {
                 if (recipe.Source == ServiceSource.Lambda)
                 {
-                    hasLambdaMember = true;
+                    var subject = ScopeNode.Unkeyed(element.Type);
+                    problems.Add(new(ScopePlanIssueKind.LambdaRegistration, collection, [subject]));
                     inputs.AddRange(HiddenNeeds(element.Type));
                 }
                 else if (recipe.Source == ServiceSource.Type)
                 {
-                    var memberInputs = ImplementationInputs(recipe.Implementation!, element.Key);
-                    inputs.AddRange(memberInputs);
+                    var creation = RegisteredCreation(recipe.Implementation!, element.Key);
+                    inputs.AddRange(creation.Inputs);
+                    problems.AddRange(creation.Problems);
                 }
             }
             ImmutableArray<ScopeNode> distinctInputs = [.. inputs.Distinct()];
-            return new(ScopeNodeKind.Collection, distinctInputs)
-            {
-                HasLambdaMember = hasLambdaMember,
-            };
+            return new(ScopeNodeKind.Collection, distinctInputs, [.. problems]);
         }
 
         // Problems are reported by the consumer, so every consumer of a shared missing or
@@ -393,6 +405,10 @@ public sealed class ScopePlanGraph
 
         private static void AddOwn(ScopeNode node, NodeDescription description, ScopeClosureBuilder builder)
         {
+            foreach (var problem in description.Problems)
+            {
+                builder.AddIssue(problem);
+            }
             switch (description.Kind)
             {
                 case ScopeNodeKind.Seed:
@@ -406,9 +422,8 @@ public sealed class ScopePlanGraph
                     RejectDisposableType(node, builder);
                     builder.AddInitializedValue(node.Type); // after its inputs
                     break;
-                case ScopeNodeKind.Collection when description.HasLambdaMember:
-                    var element = ScopeNode.Unkeyed(node.Type.GenericTypeArguments[0]);
-                    builder.AddIssue(new(ScopePlanIssueKind.LambdaRegistration, node, [element]));
+                case ScopeNodeKind.Infrastructure when ContainerServices.ForkedHandlerOf(node.Type) is { } handler:
+                    builder.AddFork(handler);
                     break;
             }
         }
@@ -423,152 +438,60 @@ public sealed class ScopePlanGraph
             }
         }
 
-        private ImmutableArray<ScopeNode> ImplementationInputs(Type implementation, object? key)
+        private Creation RegisteredCreation(Type implementation, object? key)
         {
-            return [.. ConstructorInputs(implementation, key), .. HiddenNeeds(implementation)];
+            return CreationOf(implementation, _constructors.ReadRegistered(implementation, key));
+        }
+
+        private Creation CreationOf(Type implementation, ConstructorChoice constructor)
+        {
+            ImmutableArray<ScopeNode> inputs = [.. constructor.Inputs, .. HiddenNeeds(implementation)];
+            if (constructor.Problem is not { } problem)
+            {
+                return new(inputs, Problems: []);
+            }
+            var issue = new ScopePlanIssue(problem, ScopeNode.Unkeyed(implementation), Related: []);
+            return new(inputs, [issue]);
         }
 
         private ImmutableArray<ScopeNode> HiddenNeeds(Type service)
         {
             return graph.Values.HiddenNeedsOf(service);
         }
+    }
 
-        // Mirrors Microsoft DI: the constructor with the most parameters it can satisfy.
-        // When none can be satisfied, the longest one is walked so the plan reports what is missing.
-        private IEnumerable<ScopeNode> ConstructorInputs(Type implementation, object? key)
+    private bool CanResolve(ScopeNode node)
+    {
+        if (Values.Find(node) is not null)
         {
-            var constructors = implementation
-                .GetConstructors(BindingFlags.Public | BindingFlags.Instance)
-                .OrderByDescending(c => c.GetParameters().Length)
-                .ToList();
-            if (constructors.Count == 0)
-            {
-                return [];
-            }
-            var chosen = constructors.FirstOrDefault(c => CanSatisfyAll(c, key)) ?? constructors[0];
-            return chosen.GetParameters()
-                .Where(p => IsRequired(p, key))
-                .Select(p => ParameterNode(p, key))
-                .ToList();
-        }
-
-        private bool CanSatisfyAll(ConstructorInfo constructor, object? parentKey)
-        {
-            foreach (var parameter in constructor.GetParameters())
-            {
-                bool isRequired = IsRequired(parameter, parentKey);
-                if (isRequired && !CanResolve(ParameterNode(parameter, parentKey)))
-                {
-                    return false;
-                }
-            }
             return true;
         }
-
-        private static ScopeNode ParameterNode(ParameterInfo parameter, object? parentKey)
+        if (ContainerServices.KindOf(node) is not null)
         {
-            var key = ParameterKey(parameter, parentKey);
-            return new(parameter.ParameterType, key);
+            return true;
         }
-
-        // Optional parameters that cannot be resolved get their default value; [ServiceKey]
-        // parameters receive the key itself.
-        private bool IsRequired(ParameterInfo parameter, object? parentKey)
+        if (TryGetCollectionElement(node: node, element: out _))
         {
-            if (parameter.IsDefined(typeof(ServiceKeyAttribute)))
-            {
-                return false;
-            }
-            if (!parameter.HasDefaultValue)
-            {
-                return true;
-            }
-            if (CanResolve(ParameterNode(parameter, parentKey)))
-            {
-                return true;
-            }
+            return true;
+        }
+        if (_index.Find(node).Source == ServiceSource.Missing)
+        {
             return false;
         }
+        return true;
+    }
 
-        private bool CanResolve(ScopeNode node)
+    private static bool TryGetCollectionElement(ScopeNode node, out ScopeNode element)
+    {
+        var type = node.Type;
+        bool isCollection = type.IsConstructedGenericType
+            && type.GetGenericTypeDefinition() == typeof(IEnumerable<>);
+        if (!isCollection)
         {
-            if (graph.Values.Find(node) is not null)
-            {
-                return true;
-            }
-            if (IsInfrastructure(node.Type))
-            {
-                return true;
-            }
-            if (IsServiceLocator(node.Type))
-            {
-                return true;
-            }
-            if (TryGetCollectionElement(node: node, element: out _))
-            {
-                return true;
-            }
-            if (graph._index.Find(node).Source == ServiceSource.Missing)
-            {
-                return false;
-            }
-            return true;
-        }
-
-        // Mirrors how Microsoft DI reads [FromKeyedServices] on a constructor parameter.
-        private static object? ParameterKey(ParameterInfo parameter, object? parentKey)
-        {
-            var attribute = parameter.GetCustomAttribute<FromKeyedServicesAttribute>();
-            return attribute?.LookupMode switch
-            {
-                null or ServiceKeyLookupMode.NullKey => null,
-                ServiceKeyLookupMode.InheritKey => parentKey,
-                _ => attribute.Key,
-            };
-        }
-
-        private static bool TryGetCollectionElement(ScopeNode node, out ScopeNode element)
-        {
-            var type = node.Type;
-            bool isCollection = type.IsConstructedGenericType
-                && type.GetGenericTypeDefinition() == typeof(IEnumerable<>);
-            if (!isCollection)
-            {
-                element = default;
-                return false;
-            }
-            element = new(type.GenericTypeArguments[0], node.Key);
-            return true;
-        }
-
-        private static bool IsInfrastructure(Type type)
-        {
-            if (type == typeof(ScopeResources) || type == typeof(IServiceProviderIsService))
-            {
-                return true;
-            }
-            if (!type.IsConstructedGenericType)
-            {
-                return false;
-            }
-            if (type.GetGenericTypeDefinition() != typeof(ScopeForkFactory<>))
-            {
-                return false;
-            }
-            return true;
-        }
-
-        private static bool IsServiceLocator(Type type)
-        {
-            if (type == typeof(IServiceProvider))
-            {
-                return true;
-            }
-            if (type == typeof(IServiceScopeFactory))
-            {
-                return true;
-            }
+            element = default;
             return false;
         }
+        element = new(type.GenericTypeArguments[0], node.Key);
+        return true;
     }
 }

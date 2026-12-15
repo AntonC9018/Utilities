@@ -149,6 +149,12 @@ public static class ScopePlanServiceCollectionExtensions
     /// </summary>
     private static IServiceCollection RemoveScopeValue(this IServiceCollection services, ScopeNode node)
     {
+        services.TakeScopeValue(node);
+        return services;
+    }
+
+    private static ScopeValueRegistration TakeScopeValue(this IServiceCollection services, ScopeNode node)
+    {
         var descriptor = services.FindScopeValue(node) ?? throw new ScopeValueNotRegisteredException(node);
         services.Remove(descriptor);
         var registration = (ScopeValueRegistration) descriptor.ImplementationInstance!;
@@ -156,7 +162,48 @@ public static class ScopePlanServiceCollectionExtensions
         {
             services.Remove(owned);
         }
-        return services;
+        return registration;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="value"/> the seed, derived or initialized value <typeparamref name="T"/>
+    /// of every scope, such as a fake in a test that uses the app's registrations. A replaced seed no
+    /// longer has to be supplied, and wins over a supplied one. The caller owns the value. Throws when
+    /// <typeparamref name="T"/> is not a scope value, or <paramref name="value"/> is disposable.
+    /// </summary>
+    public static IServiceCollection ReplaceScopeValue<T>(this IServiceCollection services, T value)
+        where T : class
+    {
+        var descriptor = ServiceDescriptor.Scoped(_ => value);
+        return services.ReplaceScopeValue(ScopeNode.Unkeyed(typeof(T)), value, descriptor);
+    }
+
+    /// <inheritdoc cref="ReplaceScopeValue{T}(IServiceCollection, T)"/>
+    public static IServiceCollection ReplaceScopeValue<T>(this IServiceCollection services, object key, T value)
+        where T : class
+    {
+        var descriptor = ServiceDescriptor.KeyedScoped(key, (_, _) => value);
+        return services.ReplaceScopeValue(new ScopeNode(typeof(T), key), value, descriptor);
+    }
+
+    private static IServiceCollection ReplaceScopeValue(
+        this IServiceCollection services,
+        ScopeNode node,
+        object value,
+        ServiceDescriptor descriptor)
+    {
+        ScopeValueGuard.RejectDisposable(node, value);
+        var replaced = services.TakeScopeValue(node);
+        var kind = replaced.Kind is ScopeValueKind.Seed or ScopeValueKind.FixedSeed
+            ? ScopeValueKind.FixedSeed
+            : ScopeValueKind.Derived;
+        var registration = new ScopeValueRegistration(
+            Node: node,
+            Kind: kind,
+            FactoryOrInitializer: null,
+            SlotType: null,
+            OwnedDescriptors: [descriptor]);
+        return services.AddScopeValue(registration);
     }
 
     private static ServiceDescriptor? FindScopeValue(this IServiceCollection services, ScopeNode node)
@@ -182,6 +229,44 @@ public static class ScopePlanServiceCollectionExtensions
         var need = new HiddenNeed(Service: typeof(TService), Need: ScopeNode.Unkeyed(typeof(TNeed)));
         services.AddSingleton(need);
         return services;
+    }
+
+    /// <summary>
+    /// Declares a class that something other than the container creates, taking
+    /// <paramref name="dependencies"/> from it, so <see cref="FindPlanErrors"/> checks them.
+    /// </summary>
+    public static IServiceCollection AddExternalConsumer(
+        this IServiceCollection services,
+        Type consumer,
+        ImmutableArray<Type> dependencies)
+    {
+        return services.AddSingleton(new ExternalConsumer(consumer, dependencies));
+    }
+
+    /// <summary>
+    /// Finds what would stop a planned scope from opening, without creating anything; for a test that
+    /// asserts it is empty. Checks the plan of every handler that a registered service, an external
+    /// consumer or another such handler can open forks for, and the dependencies of external consumers.
+    /// </summary>
+    /// <remarks>
+    /// Seeds that nobody supplies, and fork factories behind an opaque dependency, are not found.
+    /// </remarks>
+    public static ImmutableArray<ScopePlanIssue> FindPlanErrors(this IServiceCollection services)
+    {
+        var graph = new ScopePlanGraph(
+            services,
+            services.InstancesOf<ScopeValueRegistration>(),
+            services.InstancesOf<HiddenNeed>());
+        var search = new PlanErrorSearch(graph);
+        return search.Find(services.InstancesOf<ExternalConsumer>());
+    }
+
+    private static IEnumerable<T> InstancesOf<T>(this IServiceCollection services)
+        where T : class
+    {
+        return services.Where(d => !d.IsKeyedService)
+            .Select(d => d.ImplementationInstance)
+            .OfType<T>();
     }
 }
 

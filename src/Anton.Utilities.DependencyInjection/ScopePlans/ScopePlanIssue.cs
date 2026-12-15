@@ -7,6 +7,13 @@ public enum ScopePlanIssueKind
     MissingRegistration,
     Cycle,
     DisposableValue,
+
+    /// <summary>Several constructors can be satisfied, and Microsoft DI refuses to choose between them.</summary>
+    AmbiguousConstructor,
+
+    /// <summary>An interface, an abstract class or a class without a public constructor.</summary>
+    NoConstructor,
+
     ServiceLocator,
     LambdaRegistration,
 }
@@ -23,9 +30,7 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
     {
         get
         {
-            return Kind is ScopePlanIssueKind.MissingRegistration
-                or ScopePlanIssueKind.Cycle
-                or ScopePlanIssueKind.DisposableValue;
+            return Kind is not (ScopePlanIssueKind.ServiceLocator or ScopePlanIssueKind.LambdaRegistration);
         }
     }
 
@@ -67,6 +72,9 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
             ScopePlanIssueKind.Cycle => $"cycle: {string.Join(" -> ", Related)}",
             ScopePlanIssueKind.DisposableValue =>
                 $"{Subject} is disposable; register its resource with ScopeResources instead",
+            ScopePlanIssueKind.AmbiguousConstructor =>
+                $"{Subject} has several constructors that can be satisfied, and none of them is the clear choice",
+            ScopePlanIssueKind.NoConstructor => $"{Subject} cannot be created: it has no public constructor",
             ScopePlanIssueKind.ServiceLocator =>
                 $"{Subject} injects {Related[0]}: what it resolves is invisible to the plan",
             ScopePlanIssueKind.LambdaRegistration =>

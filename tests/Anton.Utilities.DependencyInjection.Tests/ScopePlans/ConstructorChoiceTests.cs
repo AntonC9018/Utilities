@@ -1,0 +1,196 @@
+using Anton.Utilities.DependencyInjection.ScopePlans;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Anton.Utilities.DependencyInjection.Tests.ScopePlans;
+
+/// <summary>The plan has an error exactly when Microsoft DI cannot create the class.</summary>
+public sealed class ConstructorChoiceTests
+{
+    public sealed class A;
+
+    public sealed class B;
+
+    public sealed class Missing;
+
+    public interface IUnregistered;
+
+    public sealed class Single(A a)
+    {
+        public A A => a;
+    }
+
+    public sealed class Nested
+    {
+        public Nested(A a) => _ = a;
+
+        public Nested(A a, B b) => _ = (a, b);
+    }
+
+    public sealed class SameLength
+    {
+        public SameLength(A a) => _ = a;
+
+        public SameLength(B b) => _ = b;
+    }
+
+    /// <summary>Only the container minds the parameter that the longer constructor does not take.</summary>
+    public sealed class ShorterTakesSomethingElse
+    {
+        public ShorterTakesSomethingElse(A a, A other) => _ = (a, other);
+
+        public ShorterTakesSomethingElse(B b) => _ = b;
+    }
+
+    /// <summary>Only the activator minds two constructors of the same length.</summary>
+    public sealed class SameTypesSwapped
+    {
+        public SameTypesSwapped(A a, B b) => _ = (a, b);
+
+        public SameTypesSwapped(B b, A a) => _ = (a, b);
+    }
+
+    public sealed class RivalCannotBeSatisfied
+    {
+        public RivalCannotBeSatisfied(A a) => _ = a;
+
+        public RivalCannotBeSatisfied(Missing missing) => _ = missing;
+    }
+
+    public sealed class Marked
+    {
+        [ActivatorUtilitiesConstructor]
+        public Marked(A a) => _ = a;
+
+        public Marked(B b) => _ = b;
+    }
+
+    public sealed class MarkedCannotBeSatisfied
+    {
+        [ActivatorUtilitiesConstructor]
+        public MarkedCannotBeSatisfied(Missing missing) => _ = missing;
+
+        public MarkedCannotBeSatisfied(A a) => _ = a;
+    }
+
+    public sealed class MarkedTwice
+    {
+        [ActivatorUtilitiesConstructor]
+        public MarkedTwice(A a) => _ = a;
+
+        [ActivatorUtilitiesConstructor]
+        public MarkedTwice(A a, B b) => _ = (a, b);
+    }
+
+    public sealed class OptionalRival
+    {
+        public OptionalRival(A a, Missing? missing = null) => _ = (a, missing);
+
+        public OptionalRival(A a) => _ = a;
+    }
+
+    public sealed class NoPublicConstructor
+    {
+        private NoPublicConstructor()
+        {
+        }
+
+        public static NoPublicConstructor Create() => new();
+    }
+
+    public abstract class Abstract;
+
+    public sealed class AsksForBuiltIns(IServiceProviderIsService services, IServiceProviderIsKeyedService keyed)
+    {
+        public object Services => services;
+
+        public object Keyed => keyed;
+    }
+
+    public sealed class AsksForKeyedBuiltIn([FromKeyedServices("key")] IServiceProviderIsService services)
+    {
+        public object Services => services;
+    }
+
+    public static TheoryData<Type> Creatable()
+    {
+        return new(
+            typeof(Single),
+            typeof(Nested),
+            typeof(SameLength),
+            typeof(ShorterTakesSomethingElse),
+            typeof(SameTypesSwapped),
+            typeof(RivalCannotBeSatisfied),
+            typeof(Marked),
+            typeof(MarkedCannotBeSatisfied),
+            typeof(MarkedTwice),
+            typeof(OptionalRival),
+            typeof(NoPublicConstructor),
+            typeof(AsksForBuiltIns),
+            typeof(AsksForKeyedBuiltIn));
+    }
+
+    [Theory]
+    [MemberData(nameof(Creatable))]
+    public void RegisteredClassIsPlannedAsTheContainerCreatesIt(Type type)
+    {
+        using var root = Build(services => services.AddScoped(type));
+        AssertPlanMatches(root, type, services => services.GetRequiredService(type));
+    }
+
+    [Theory]
+    [MemberData(nameof(Creatable))]
+    [InlineData(typeof(Abstract))]
+    [InlineData(typeof(IUnregistered))]
+    public void UnregisteredRootIsPlannedAsTheActivatorCreatesIt(Type type)
+    {
+        using var root = Build(static _ => { });
+        AssertPlanMatches(root, type, services => ActivatorUtilities.CreateInstance(services, type));
+    }
+
+    [Fact]
+    public void AmbiguousConstructorNamesTheClassEvenBehindAConsumer()
+    {
+        using var root = Build(static services =>
+        {
+            services.AddScoped<SameLength>();
+            services.AddScoped<Consumer>();
+        });
+
+        var error = Assert.Single(root.PlanOf<Consumer>().Errors);
+
+        Assert.Equal(expected: ScopePlanIssueKind.AmbiguousConstructor, actual: error.Kind);
+        Assert.Equal(expected: ScopeNode.Unkeyed(typeof(SameLength)), actual: error.Subject);
+    }
+
+    public sealed class Consumer(IEnumerable<SameLength> all)
+    {
+        public IEnumerable<SameLength> All => all;
+    }
+
+    private static void AssertPlanMatches(ServiceProvider root, Type type, Func<IServiceProvider, object> create)
+    {
+        using var scope = root.CreateScope();
+        var failure = Record.Exception(() => create(scope.ServiceProvider));
+        var plan = root.GetRequiredService<ScopePlanGraph>()
+            .GetPlan(type);
+
+        if (failure is null)
+        {
+            Assert.Empty(plan.Errors);
+        }
+        else
+        {
+            Assert.NotEmpty(plan.Errors);
+        }
+    }
+
+    private static ServiceProvider Build(Action<IServiceCollection> add)
+    {
+        var services = new ServiceCollection();
+        services.AddScopePlans();
+        services.AddScoped<A>();
+        services.AddScoped<B>();
+        add(services);
+        return services.BuildServiceProvider(validateScopes: true);
+    }
+}
