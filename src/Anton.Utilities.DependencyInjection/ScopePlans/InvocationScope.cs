@@ -3,44 +3,44 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Anton.Utilities.DependencyInjection.ScopePlans;
 
 /// <summary>
-/// A plain scope that workflows are opened from, such as the CLI's per-invocation scope.
+/// A plain scope that workflows are opened from, such as the scope of one command run.
 /// Ending it ends the forks opened from it, then its services, then its resources, even when
 /// disposing one of its services fails.
 /// </summary>
 public sealed class InvocationScope : IAsyncDisposable
 {
-    private readonly AsyncServiceScope _scope;
-    private readonly ScopeState _state;
+    private readonly OwnedScope _scope;
 
-    private InvocationScope(AsyncServiceScope scope, ScopeState state)
+    private InvocationScope(OwnedScope scope, Action<ScopeInputs>? sharedInputs)
     {
         _scope = scope;
-        _state = state;
-        _state.UseServicesTeardown(failures => failures.Run(_scope.DisposeAsync));
+        _scope.State.SharedInputs = sharedInputs;
     }
 
     public static async ValueTask<InvocationScope> OpenAsync(IServiceProvider root)
     {
-        var scope = root.CreateAsyncScope();
-        try
-        {
-            var state = scope.ServiceProvider.GetRequiredService<ScopeState>();
-            return new InvocationScope(scope, state);
-        }
-        catch (Exception openFailure)
-        {
-            var failures = new CleanupFailures();
-            await failures.Run(scope.DisposeAsync);
-            failures.ThrowIfAnyAlongside(openFailure);
-            throw;
-        }
+        return await OpenAsync(root, sharedInputs: null);
     }
 
-    public IServiceProvider Services => _scope.ServiceProvider;
+    /// <param name="root">The root container.</param>
+    /// <param name="sharedInputs">
+    /// Supplies seeds to every scope opened directly from this one. It runs each time one opens,
+    /// before the inputs passed by hand, which replace its values.
+    /// </param>
+    public static ValueTask<InvocationScope> OpenAsync(IServiceProvider root, Action<ScopeInputs>? sharedInputs)
+    {
+        var scopes = root.GetRequiredService<IServiceScopeFactory>();
+#pragma warning disable CA2000 // The caller disposes the returned scope.
+        var scope = new InvocationScope(OwnedScope.Create(scopes), sharedInputs);
+#pragma warning restore CA2000
+        return ValueTask.FromResult(scope);
+    }
+
+    public IServiceProvider Services => _scope.Services;
 
     /// <summary>Ends the scope; only the first call reports its failure.</summary>
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        await _state.EndAsync().ThrowIfStartedHereAndFailed();
+        return _scope.DisposeAsync();
     }
 }

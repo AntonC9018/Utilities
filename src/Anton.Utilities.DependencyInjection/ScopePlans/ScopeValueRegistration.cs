@@ -8,14 +8,17 @@ internal enum ScopeValueKind
     Seed,
     Derived,
     Initialized,
+
+    /// <summary>A seed replaced by a fixed value, which wins over a supplied one.</summary>
+    FixedSeed,
 }
 
 /// <summary>
 /// Scope-plan metadata of one seed, derived or initialized value, kept in the service collection
 /// as a singleton instance next to the registrations it owns.
 /// </summary>
-/// <param name="FactoryOrInitializer">What builds a derived or initialized value; null for a seed.</param>
-/// <param name="SlotType">The slot a seed or initialized value is filled into; null for a derived value.</param>
+/// <param name="FactoryOrInitializer">What builds a derived or initialized value; null for a seed or a fixed value.</param>
+/// <param name="SlotType">The slot a seed or initialized value is filled into; null for a derived or fixed value.</param>
 /// <param name="OwnedDescriptors">The service registrations this value added, removed with it.</param>
 internal sealed record ScopeValueRegistration(
     ScopeNode Node,
@@ -61,6 +64,11 @@ internal sealed class ScopeValueCatalog
     public bool IsSeed(ScopeNode node)
     {
         return Find(node)?.Kind == ScopeValueKind.Seed;
+    }
+
+    public bool IsFixedSeed(ScopeNode node)
+    {
+        return Find(node)?.Kind == ScopeValueKind.FixedSeed;
     }
 
     public Type SlotTypeOf(ScopeNode node)

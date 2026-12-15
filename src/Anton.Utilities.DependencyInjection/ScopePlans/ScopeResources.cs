@@ -5,15 +5,20 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 /// them never see them closed. An initializer adds its resource here and returns a non-disposable
 /// value that uses it.
 /// </summary>
+[ScopeInfrastructure]
 public sealed class ScopeResources
 {
     private readonly Lock _lock = new();
     private readonly List<IAsyncDisposable> _resources = [];
     private bool _closed;
 
+    internal ScopeResources()
+    {
+    }
+
     /// <summary>
-    /// Takes ownership of <paramref name="resource"/>. Once the scope has started ending this
-    /// throws, and the caller still owns the resource.
+    /// Takes ownership of <paramref name="resource"/>. Once the scope has closed its
+    /// resources this throws, and the caller still owns the resource.
     /// </summary>
     public T Add<T>(T resource)
         where T : IAsyncDisposable

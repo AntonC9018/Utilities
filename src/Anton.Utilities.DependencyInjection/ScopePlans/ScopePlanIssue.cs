@@ -7,6 +7,21 @@ public enum ScopePlanIssueKind
     MissingRegistration,
     Cycle,
     DisposableValue,
+
+    /// <summary>Several constructors can be satisfied, and Microsoft DI refuses to choose between them.</summary>
+    AmbiguousConstructor,
+
+    /// <summary>An interface, an abstract class or a class without a public constructor.</summary>
+    NoConstructor,
+
+    /// <summary>The service is registered as an open generic whose constraints its type arguments break.</summary>
+    BrokenConstraint,
+
+    /// <summary>
+    /// An external consumer needs a seed or an initialized value, which only planned scopes have.
+    /// </summary>
+    OutsidePlannedScope,
+
     ServiceLocator,
     LambdaRegistration,
 }
@@ -23,9 +38,7 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
     {
         get
         {
-            return Kind is ScopePlanIssueKind.MissingRegistration
-                or ScopePlanIssueKind.Cycle
-                or ScopePlanIssueKind.DisposableValue;
+            return Kind is not (ScopePlanIssueKind.ServiceLocator or ScopePlanIssueKind.LambdaRegistration);
         }
     }
 
@@ -67,6 +80,13 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
             ScopePlanIssueKind.Cycle => $"cycle: {string.Join(" -> ", Related)}",
             ScopePlanIssueKind.DisposableValue =>
                 $"{Subject} is disposable; register its resource with ScopeResources instead",
+            ScopePlanIssueKind.AmbiguousConstructor =>
+                $"{Subject} has several constructors that can be satisfied, and none of them is the clear choice",
+            ScopePlanIssueKind.NoConstructor => $"{Subject} cannot be created: it has no public constructor",
+            ScopePlanIssueKind.BrokenConstraint =>
+                $"{Subject} cannot be created: its type arguments break a constraint of the registered open generic",
+            ScopePlanIssueKind.OutsidePlannedScope =>
+                $"{Subject} needs {Related[0]}, which only handlers opened in a planned scope can take",
             ScopePlanIssueKind.ServiceLocator =>
                 $"{Subject} injects {Related[0]}: what it resolves is invisible to the plan",
             ScopePlanIssueKind.LambdaRegistration =>

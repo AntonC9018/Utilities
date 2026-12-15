@@ -17,7 +17,7 @@ public static class ScopePlanServiceCollectionExtensions
             sp.GetServices<ScopeValueRegistration>(),
             sp.GetServices<HiddenNeed>()));
         services.TryAddSingleton(typeof(ScopePlan<>));
-        services.TryAddScoped(typeof(ScopeForkFactory<>));
+        services.TryAddScoped(service: typeof(ScopeForkFactory<>), implementationType: typeof(ContainerScopeForkFactory<>));
         services.TryAddScoped<ScopeState>();
         services.TryAddScoped(static sp => sp.GetRequiredService<ScopeState>().Resources);
         return services;
@@ -40,11 +40,16 @@ public static class ScopePlanServiceCollectionExtensions
 
     /// <summary>
     /// A keyed seed. Consumers take it through <see cref="FromKeyedServicesAttribute"/>
-    /// and stay unkeyed themselves. Throws when a seed with the same key is already registered.
+    /// and stay unkeyed themselves. Throws when a seed with the same key is already registered,
+    /// and for <see cref="KeyedService.AnyKey"/>, because each seed is supplied for one key.
     /// </summary>
     public static IServiceCollection AddKeyedSeed<T>(this IServiceCollection services, object key)
         where T : class
     {
+        if (key == KeyedService.AnyKey)
+        {
+            throw new AnyKeySeedException(typeof(T));
+        }
         ImmutableArray<ServiceDescriptor> descriptors =
         [
             ServiceDescriptor.KeyedScoped<Slot<T>, Slot<T>>(key),
@@ -149,6 +154,12 @@ public static class ScopePlanServiceCollectionExtensions
     /// </summary>
     private static IServiceCollection RemoveScopeValue(this IServiceCollection services, ScopeNode node)
     {
+        services.TakeScopeValue(node);
+        return services;
+    }
+
+    private static ScopeValueRegistration TakeScopeValue(this IServiceCollection services, ScopeNode node)
+    {
         var descriptor = services.FindScopeValue(node) ?? throw new ScopeValueNotRegisteredException(node);
         services.Remove(descriptor);
         var registration = (ScopeValueRegistration) descriptor.ImplementationInstance!;
@@ -156,7 +167,48 @@ public static class ScopePlanServiceCollectionExtensions
         {
             services.Remove(owned);
         }
-        return services;
+        return registration;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="value"/> the seed, derived or initialized value <typeparamref name="T"/>
+    /// of every scope, such as a fake in a test that uses the app's registrations. A replaced seed no
+    /// longer has to be supplied, and wins over a supplied one. The caller owns the value. Throws when
+    /// <typeparamref name="T"/> is not a scope value, or <paramref name="value"/> is disposable.
+    /// </summary>
+    public static IServiceCollection ReplaceScopeValue<T>(this IServiceCollection services, T value)
+        where T : class
+    {
+        var descriptor = ServiceDescriptor.Scoped(_ => value);
+        return services.ReplaceScopeValue(ScopeNode.Unkeyed(typeof(T)), value, descriptor);
+    }
+
+    /// <inheritdoc cref="ReplaceScopeValue{T}(IServiceCollection, T)"/>
+    public static IServiceCollection ReplaceScopeValue<T>(this IServiceCollection services, object key, T value)
+        where T : class
+    {
+        var descriptor = ServiceDescriptor.KeyedScoped(key, (_, _) => value);
+        return services.ReplaceScopeValue(new ScopeNode(typeof(T), key), value, descriptor);
+    }
+
+    private static IServiceCollection ReplaceScopeValue(
+        this IServiceCollection services,
+        ScopeNode node,
+        object value,
+        ServiceDescriptor descriptor)
+    {
+        ScopeValueGuard.RejectDisposable(node, value);
+        var replaced = services.TakeScopeValue(node);
+        var kind = replaced.Kind is ScopeValueKind.Seed or ScopeValueKind.FixedSeed
+            ? ScopeValueKind.FixedSeed
+            : ScopeValueKind.Derived;
+        var registration = new ScopeValueRegistration(
+            Node: node,
+            Kind: kind,
+            FactoryOrInitializer: null,
+            SlotType: null,
+            OwnedDescriptors: [descriptor]);
+        return services.AddScopeValue(registration);
     }
 
     private static ServiceDescriptor? FindScopeValue(this IServiceCollection services, ScopeNode node)
@@ -182,6 +234,66 @@ public static class ScopePlanServiceCollectionExtensions
         var need = new HiddenNeed(Service: typeof(TService), Need: ScopeNode.Unkeyed(typeof(TNeed)));
         services.AddSingleton(need);
         return services;
+    }
+
+    /// <summary>
+    /// Declares a class that something other than the container creates, taking
+    /// <paramref name="dependencies"/> from the root container or an invocation scope, so
+    /// <see cref="FindPlanErrors"/> checks them.
+    /// </summary>
+    public static IServiceCollection AddExternalConsumer(
+        this IServiceCollection services,
+        Type consumer,
+        IEnumerable<Type> dependencies)
+    {
+        return services.AddSingleton(new ExternalConsumer(consumer, [.. dependencies]));
+    }
+
+    /// <summary>
+    /// Finds what would stop a planned scope from opening, without creating anything; for a test that
+    /// asserts it is empty. Checks the plan of every handler that a registered service, an external
+    /// consumer or another such handler can open forks for, and the dependencies of external consumers.
+    /// </summary>
+    /// <remarks>
+    /// Seeds that nobody supplies, and fork factories behind an opaque dependency, are not found.
+    /// Whether registered services can be created, singletons included, is left to
+    /// <see cref="ServiceProviderOptions.ValidateOnBuild"/>.
+    /// </remarks>
+    public static ImmutableArray<ScopePlanIssue> FindPlanErrors(this IServiceCollection services)
+    {
+        services.RequireScopePlans();
+        var graph = new ScopePlanGraph(
+            services,
+            services.InstancesOf<ScopeValueRegistration>(),
+            services.InstancesOf<HiddenNeed>());
+        var search = new PlanErrorSearch(graph);
+        return search.Find(services.InstancesOf<ExternalConsumer>());
+    }
+
+    /// <summary>Whether <paramref name="type"/> is an unkeyed seed, possibly replaced by a fixed value.</summary>
+    public static bool HasSeed(this IServiceCollection services, Type type)
+    {
+        var descriptor = services.FindScopeValue(ScopeNode.Unkeyed(type));
+        return descriptor?.ImplementationInstance is ScopeValueRegistration
+        {
+            Kind: ScopeValueKind.Seed or ScopeValueKind.FixedSeed,
+        };
+    }
+
+    /// <summary>Throws when <see cref="AddScopePlans"/> was not called.</summary>
+    public static void RequireScopePlans(this IServiceCollection services)
+    {
+        if (services.All(d => d.ServiceType != typeof(ScopePlanGraph)))
+        {
+            throw new ScopePlansNotAddedException();
+        }
+    }
+
+    private static IEnumerable<T> InstancesOf<T>(this IServiceCollection services)
+        where T : class
+    {
+        return services.Select(d => d.ImplementationInstance)
+            .OfType<T>();
     }
 }
 

@@ -17,6 +17,7 @@ PACKAGES = (
     ("Anton.Utilities", "src/Anton.Utilities/Anton.Utilities.csproj"),
     ("Anton.Utilities.Parsing", "src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj"),
     ("Anton.Utilities.DependencyInjection", "src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj"),
+    ("Anton.Utilities.DependencyInjection.CommandDotNet", "src/Anton.Utilities.DependencyInjection.CommandDotNet/Anton.Utilities.DependencyInjection.CommandDotNet.csproj"),
     ("Anton.Utilities.RichText", "src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj"),
     ("Anton.Utilities.RichText.Html", "src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj"),
     ("Anton.Utilities.RichText.Html.Moodle", "src/Anton.Utilities.RichText.Html.Moodle/Anton.Utilities.RichText.Html.Moodle.csproj"),
@@ -29,6 +30,7 @@ EXPECTED_DEPENDENCIES = {
     "Anton.Utilities": frozenset(),
     "Anton.Utilities.Parsing": frozenset({"Anton.Utilities"}),
     "Anton.Utilities.DependencyInjection": frozenset({"Microsoft.Extensions.DependencyInjection"}),
+    "Anton.Utilities.DependencyInjection.CommandDotNet": frozenset({"Anton.Utilities.DependencyInjection", "CommandDotNet"}),
     "Anton.Utilities.RichText": frozenset({"Anton.Utilities"}),
     "Anton.Utilities.RichText.Html": frozenset({"Anton.Utilities.RichText"}),
     "Anton.Utilities.RichText.Html.Moodle": frozenset({"Anton.Utilities.RichText.Html"}),
@@ -153,6 +155,7 @@ def smoke_test(packages_by_id, versions_by_id):
 using System.Text.Json;
 using Anton.Utilities;
 using Anton.Utilities.DependencyInjection;
+using Anton.Utilities.DependencyInjection.CommandDotNet;
 using Anton.Utilities.DependencyInjection.ScopePlans;
 using Anton.Utilities.Json;
 using Anton.Utilities.Parsing;
@@ -162,6 +165,7 @@ using Anton.Utilities.RichText.Html;
 using Anton.Utilities.RichText.Html.Moodle;
 using Anton.Utilities.RichText.Markdown;
 using Anton.Utilities.Wrappers;
+using CommandDotNet;
 using Microsoft.Extensions.DependencyInjection;
 using static Anton.Utilities.RichText.RichTextFactory;
 
@@ -212,6 +216,27 @@ var graph = provider.GetRequiredService<ScopePlanGraph>();
 if (graph is null)
 {
     throw new InvalidOperationException("ScopePlan check failed.");
+}
+
+var commandServices = new ServiceCollection();
+commandServices.AddScopePlans();
+commandServices.AddSingleton(new GreetingSettings("Hello"));
+commandServices.AddScoped<Greeted>();
+commandServices.AddSeed<Person>();
+commandServices.AddArguments<PersonArguments, Person>(a => new Person(a.Name));
+commandServices.AddCommand<GreetingCommands>();
+if (commandServices.FindPlanErrors() is [var planError, ..])
+{
+    throw new InvalidOperationException($"Command plan check failed: {planError}");
+}
+var runner = new AppRunner<GreetingCommands>();
+await using (runner.UseServices(commandServices))
+{
+    int exitCode = await runner.RunAsync("Greet", "--Name", "packages");
+    if (exitCode != 0 || GreetingCommands.LastGreeting != "Hello, packages")
+    {
+        throw new InvalidOperationException($"Command check failed: {exitCode}, {GreetingCommands.LastGreeting}");
+    }
 }
 
 var richText = Create($"See {Bold("docs")} and {Code("a_b")}\\n");
@@ -272,6 +297,33 @@ readonly record struct Wrapper(int Value);
 
 interface IDemoService;
 sealed class DemoService : IDemoService;
+
+sealed record GreetingSettings(string Greeting);
+sealed record Person(string Name);
+sealed class Greeted;
+
+sealed class GreetingHandler(GreetingSettings settings, Person person)
+{
+    public string Greeting => $"{settings.Greeting}, {person.Name}";
+}
+
+public sealed class PersonArguments : IArgumentModel
+{
+    [Option]
+    public string Name { get; set; } = "";
+}
+
+sealed class GreetingCommands(ScopeForkFactory<GreetingHandler> handlers, Greeted greeted, CancellationToken cancellation)
+{
+    public static string? LastGreeting { get; private set; }
+
+    public async Task Greet(PersonArguments person)
+    {
+        _ = (person, greeted);
+        await using var scope = await handlers.OpenAsync(supply: null, cancellation);
+        LastGreeting = scope.Handler.Greeting;
+    }
+}
 
 [Wrapper(OptionalType = typeof(OptionalX))]
 public readonly partial record struct SampleId(int Value);

@@ -410,6 +410,15 @@ public sealed class ScopePlanTests
     }
 
     [Fact]
+    public void SeedNeedsAKeyOfItsOwn()
+    {
+        var services = new ServiceCollection();
+
+        Assert.Throws<AnyKeySeedException>(() => services.AddKeyedSeed<SourceArgs>(KeyedService.AnyKey));
+        Assert.Empty(services);
+    }
+
+    [Fact]
     public void KeyedSeedsAreDuplicatesOnlyUnderTheSameKey()
     {
         var services = CreateServices();

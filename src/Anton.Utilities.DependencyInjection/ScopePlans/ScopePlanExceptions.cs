@@ -2,7 +2,11 @@ using System.Collections.Immutable;
 
 namespace Anton.Utilities.DependencyInjection.ScopePlans;
 
-public abstract class ScopePlanException : InvalidOperationException
+/// <summary>
+/// Every exception scope plans throw. Not an <see cref="InvalidOperationException"/>, because some
+/// report a failed cleanup rather than a misuse.
+/// </summary>
+public abstract class ScopePlanException : Exception
 {
     protected ScopePlanException(string message)
         : base(message)
@@ -14,6 +18,9 @@ public abstract class ScopePlanException : InvalidOperationException
     {
     }
 }
+
+public sealed class ScopePlansNotAddedException()
+    : ScopePlanException("The services have no scope plans: call AddScopePlans first");
 
 public sealed class ScopeValueNotAvailableException(Type valueType)
     : ScopePlanException($"{valueType.Name} is not available: open the scope through ScopeForkFactory")
@@ -101,12 +108,22 @@ public sealed class ScopeResourcesClosedException(Type resourceType)
 /// operation's own failure, which decides the outcome; <see cref="CleanupExceptions"/> are reported
 /// alongside it, in the order they happened.
 /// </summary>
-public sealed class CleanupAfterFailureException(Exception failure, ImmutableArray<Exception> cleanupExceptions)
-    : Exception($"{failure.Message} Cleaning up afterwards failed {cleanupExceptions.Length} time(s).", failure)
+/// <remarks>
+/// <see cref="Failure"/> is never one of these itself, so <see cref="FailureOf"/> always reaches the
+/// failure that decides the outcome.
+/// </remarks>
+public sealed class CleanupAfterFailureException : ScopePlanException
 {
-    public Exception Failure { get; } = failure;
+    private CleanupAfterFailureException(Exception failure, ImmutableArray<Exception> cleanupExceptions)
+        : base($"{failure.Message} Cleaning up afterwards failed {cleanupExceptions.Length} time(s).", failure)
+    {
+        Failure = failure;
+        CleanupExceptions = cleanupExceptions;
+    }
 
-    public ImmutableArray<Exception> CleanupExceptions { get; } = cleanupExceptions;
+    public Exception Failure { get; }
+
+    public ImmutableArray<Exception> CleanupExceptions { get; }
 
     /// <summary>
     /// Pairs <paramref name="failure"/> with <paramref name="cleanupExceptions"/>. A failure that
@@ -138,6 +155,12 @@ public sealed class DuplicateScopeValueException(ScopeNode value)
     : ScopePlanException($"{value} is already registered as a scope value; remove it with RemoveScopeValue first")
 {
     public ScopeNode Value { get; } = value;
+}
+
+public sealed class AnyKeySeedException(Type type)
+    : ScopePlanException($"The seed {type} needs a key of its own; KeyedService.AnyKey matches every key")
+{
+    public Type Type { get; } = type;
 }
 
 public sealed class ScopeValueNotRegisteredException(ScopeNode value)

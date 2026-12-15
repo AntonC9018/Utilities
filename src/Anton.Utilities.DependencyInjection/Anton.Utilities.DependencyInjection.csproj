@@ -4,6 +4,9 @@
     <VersionSuffix>preview.1</VersionSuffix>
     <Description>Prototype Microsoft.Extensions.DependencyInjection registration helpers, generic reflection utilities, and ScopePlans.</Description>
     <PackageTags>utilities;dependency-injection;di;scopeplans</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what needs an explanation is documented. -->
+    <NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

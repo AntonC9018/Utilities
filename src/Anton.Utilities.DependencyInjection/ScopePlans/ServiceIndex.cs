@@ -6,6 +6,9 @@ internal enum ServiceSource
 {
     Missing,
 
+    /// <summary>The last registration is an open generic whose constraints the type breaks.</summary>
+    BrokenConstraint,
+
     /// <summary>Singletons cannot depend on scoped values, so the plan stops there.</summary>
     Singleton,
 
@@ -16,14 +19,15 @@ internal enum ServiceSource
 internal readonly record struct ServiceRecipe(ServiceSource Source, Type? Implementation);
 
 /// <summary>An open generic keeps its open implementation.</summary>
-internal readonly record struct IndexedService(ServiceLifetime Lifetime, Type? Implementation)
+/// <param name="Order">The position among all registrations.</param>
+internal readonly record struct IndexedService(int Order, ServiceLifetime Lifetime, Type? Implementation)
 {
-    public static IndexedService Of(ServiceDescriptor descriptor)
+    public static IndexedService Of(ServiceDescriptor descriptor, int order)
     {
         var implementation = descriptor.IsKeyedService
             ? descriptor.KeyedImplementationType
             : descriptor.ImplementationType;
-        return new(descriptor.Lifetime, implementation);
+        return new(order, descriptor.Lifetime, implementation);
     }
 }
 
@@ -35,7 +39,7 @@ internal sealed class ServiceIndex
 
     public ServiceIndex(IServiceCollection services)
     {
-        foreach (var descriptor in services)
+        foreach (var (order, descriptor) in services.Index())
         {
             var node = new ScopeNode(descriptor.ServiceType, descriptor.ServiceKey);
             _positions.TryAdd(node, _positions.Count);
@@ -44,15 +48,36 @@ internal sealed class ServiceIndex
                 list = [];
                 _services[node] = list;
             }
-            list.Add(IndexedService.Of(descriptor));
+            list.Add(IndexedService.Of(descriptor, order));
         }
     }
 
-    /// <summary>The registration Microsoft DI resolves for a single service: the last one.</summary>
+    /// <summary>Registered services in registration order, without open generics.</summary>
+    public IEnumerable<ScopeNode> ClosedServices()
+    {
+        return _positions
+            .OrderBy(p => p.Value)
+            .Select(p => p.Key)
+            .Where(n => !n.Type.IsGenericTypeDefinition);
+    }
+
+    /// <summary>
+    /// The registration Microsoft DI resolves for a single service: the last one for exactly this
+    /// type, or else the last open generic. <see cref="KeyedService.AnyKey"/> stands in for a key
+    /// without a registration of its own.
+    /// </summary>
     public ServiceRecipe Find(ScopeNode node)
     {
-        var registrations = FindAll(node);
-        if (registrations.Count == 0)
+        var anyKey = node.Key is null ? node : new(node.Type, KeyedService.AnyKey);
+        List<IndexedService>[] candidates =
+        [
+            RegistrationsOf(node),
+            RegistrationsOf(anyKey),
+            OpenRegistrationsOf(node),
+            OpenRegistrationsOf(anyKey),
+        ];
+        var registrations = candidates.FirstOrDefault(c => c.Count > 0);
+        if (registrations is null)
         {
             return new(ServiceSource.Missing, Implementation: null);
         }
@@ -77,46 +102,72 @@ internal sealed class ServiceIndex
         return _positions.GetValueOrDefault(open, int.MaxValue);
     }
 
-    /// <summary>Every registration, in order, as <see cref="IEnumerable{T}"/> resolves them.</summary>
-    public IEnumerable<ServiceRecipe> FindEach(ScopeNode node)
+    /// <summary>
+    /// Every registration in order, open generics included, as <see cref="IEnumerable{T}"/> resolves
+    /// them. Those whose constraints the type breaks are left out.
+    /// </summary>
+    /// <param name="node">The element of the collection.</param>
+    /// <param name="exceptLastExact">
+    /// Leaves out what <see cref="Find"/> returns for a type registered as itself.
+    /// </param>
+    public IEnumerable<ServiceRecipe> FindEach(ScopeNode node, bool exceptLastExact)
     {
-        return FindAll(node).Select(d => RecipeOf(d, node.Type));
+        int skipped = exceptLastExact ? 1 : 0;
+        return RegistrationsOf(node)
+            .SkipLast(skipped)
+            .Concat(OpenRegistrationsOf(node))
+            .OrderBy(r => r.Order)
+            .Select(r => RecipeOf(r, node.Type))
+            .Where(r => r.Source != ServiceSource.BrokenConstraint);
     }
 
-    private List<IndexedService> FindAll(ScopeNode node)
+    private List<IndexedService> RegistrationsOf(ScopeNode node)
     {
-        if (_services.TryGetValue(node, out var exact))
-        {
-            return exact;
-        }
+        return _services.GetValueOrDefault(node, []);
+    }
+
+    private List<IndexedService> OpenRegistrationsOf(ScopeNode node)
+    {
         if (!node.Type.IsConstructedGenericType)
         {
             return [];
         }
         var genericDefinition = node.Type.GetGenericTypeDefinition();
-        var open = new ScopeNode(genericDefinition, node.Key);
-        if (_services.TryGetValue(open, out var openRegistrations))
-        {
-            return openRegistrations;
-        }
-        return [];
+        return RegistrationsOf(new(genericDefinition, node.Key));
     }
 
     private static ServiceRecipe RecipeOf(IndexedService registration, Type serviceType)
     {
+        var implementation = registration.Implementation;
+        if (implementation is { IsGenericTypeDefinition: true })
+        {
+            implementation = TryClose(implementation, serviceType.GenericTypeArguments);
+            if (implementation is null)
+            {
+                return new(ServiceSource.BrokenConstraint, Implementation: null);
+            }
+        }
         if (registration.Lifetime == ServiceLifetime.Singleton)
         {
             return new(ServiceSource.Singleton, Implementation: null);
         }
-        var implementation = registration.Implementation;
         if (implementation is null)
         {
             return new(ServiceSource.Lambda, Implementation: null);
         }
-        if (implementation.IsGenericTypeDefinition)
-        {
-            implementation = implementation.MakeGenericType(serviceType.GenericTypeArguments);
-        }
         return new(ServiceSource.Type, implementation);
+    }
+
+    /// <summary>Returns null when an argument breaks a constraint, which only trying can tell.</summary>
+    private static Type? TryClose(Type openGeneric, Type[] arguments)
+    {
+        try
+        {
+            return openGeneric.MakeGenericType(arguments);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 }

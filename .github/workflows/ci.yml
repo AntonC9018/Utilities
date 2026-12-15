@@ -36,6 +36,7 @@ jobs:
             src/Anton.Utilities/Anton.Utilities.csproj \
             src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj \
             src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj \
+            src/Anton.Utilities.DependencyInjection.CommandDotNet/Anton.Utilities.DependencyInjection.CommandDotNet.csproj \
             src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj \
             src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj \
             src/Anton.Utilities.RichText.Html.Moodle/Anton.Utilities.RichText.Html.Moodle.csproj \
