@@ -221,6 +221,20 @@ public sealed class CommandServicesTests
         services.RemoveScopeValue<Source>();
 
         Assert.Throws<ArgumentSeedNotRegisteredException>(() => runner.UseServices(services));
+
+        services.AddKeyedSeed<Source>("key");
+        services.AddScoped(static _ => new Source("a service"));
+        Assert.Throws<ArgumentSeedNotRegisteredException>(() => runner.UseServices(services));
+    }
+
+    [Fact]
+    public async Task SeedOfAConverterMayBeReplacedByAFixedValue()
+    {
+        var runner = new AppRunner<App>();
+        var services = CreateServices();
+        services.ReplaceScopeValue(new Source("fixed"));
+
+        await using var commands = runner.UseServices(services);
     }
 
     [Fact]

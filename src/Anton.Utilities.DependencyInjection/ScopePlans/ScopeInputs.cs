@@ -2,6 +2,10 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 
 public sealed class ScopeInputs
 {
+    internal ScopeInputs()
+    {
+    }
+
     internal Dictionary<ScopeNode, object> Seeds { get; } = [];
 
     public ScopeInputs Add<T>(T value)

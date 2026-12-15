@@ -12,9 +12,13 @@ public sealed class ScopeResources
     private readonly List<IAsyncDisposable> _resources = [];
     private bool _closed;
 
+    internal ScopeResources()
+    {
+    }
+
     /// <summary>
-    /// Takes ownership of <paramref name="resource"/>. Once the scope has started ending this
-    /// throws, and the caller still owns the resource.
+    /// Takes ownership of <paramref name="resource"/>. Once the scope has closed its
+    /// resources this throws, and the caller still owns the resource.
     /// </summary>
     public T Add<T>(T resource)
         where T : IAsyncDisposable

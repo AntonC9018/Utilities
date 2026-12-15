@@ -41,7 +41,8 @@ public sealed class OpenGenericTests
         var single = graph.GetNode(ScopeNode.Unkeyed(typeof(IRepo<string>)));
 
         Assert.Empty(all.Closure.Issues);
-        Assert.Equal(expected: ScopeNodeKind.Missing, actual: single.Kind);
+        var issue = Assert.Single(single.Closure.Issues);
+        Assert.Equal(expected: ScopePlanIssueKind.BrokenConstraint, actual: issue.Kind);
     }
 
     [Fact]
@@ -87,7 +88,45 @@ public sealed class OpenGenericTests
 
         var node = GraphOf(Register).GetNode(ScopeNode.Unkeyed(typeof(OptionalRepo)));
         var issue = Assert.Single(node.Closure.Issues);
-        Assert.Equal(expected: ScopePlanIssueKind.MissingRegistration, actual: issue.Kind);
+        Assert.Equal(expected: ScopePlanIssueKind.BrokenConstraint, actual: issue.Kind);
+    }
+
+    private abstract class Handler<T>;
+
+    private sealed class ValueHandler<T> : Handler<T>
+        where T : struct;
+
+    [Fact]
+    public void HandlerWhoseConstraintTheTypeBreaksIsNotPlannedAsUnregistered()
+    {
+        var graph = GraphOf(static s => s.AddScoped(
+            serviceType: typeof(Handler<>),
+            implementationType: typeof(ValueHandler<>)));
+
+        var plan = graph.GetPlan(typeof(Handler<string>));
+        var error = Assert.Single(plan.Errors);
+
+        Assert.Equal(expected: ScopePlanIssueKind.BrokenConstraint, actual: error.Kind);
+    }
+
+    private sealed class SourceRepos<T>(SourceArgs source) : List<T>
+    {
+        public SourceArgs Source => source;
+    }
+
+    [Fact]
+    public void CollectionRegisteredAsItselfIsNotBuiltFromItsElements()
+    {
+        var graph = GraphOf(static s =>
+        {
+            s.AddScoped<IRepo<string>, NeedsQuery<string>>();
+            s.AddScoped<IEnumerable<IRepo<string>>, SourceRepos<IRepo<string>>>();
+        });
+
+        var all = graph.GetNode(ScopeNode.Unkeyed(typeof(IEnumerable<IRepo<string>>)));
+
+        var seed = Assert.Single(all.Closure.Seeds);
+        Assert.Equal(expected: typeof(SourceArgs), actual: seed.Type);
     }
 
     [Fact]

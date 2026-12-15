@@ -4,6 +4,9 @@
     <VersionSuffix>preview.1</VersionSuffix>
     <Description>Prototype wiring that gives CommandDotNet commands their dependencies from Microsoft.Extensions.DependencyInjection, one ScopePlans invocation scope per run.</Description>
     <PackageTags>utilities;dependency-injection;di;scopeplans;commanddotnet;cli</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what needs an explanation is documented. -->
+    <NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

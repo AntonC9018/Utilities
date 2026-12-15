@@ -14,6 +14,9 @@ public enum ScopePlanIssueKind
     /// <summary>An interface, an abstract class or a class without a public constructor.</summary>
     NoConstructor,
 
+    /// <summary>The service is registered as an open generic whose constraints its type arguments break.</summary>
+    BrokenConstraint,
+
     /// <summary>
     /// An external consumer needs a seed or an initialized value, which only planned scopes have.
     /// </summary>
@@ -80,6 +83,8 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
             ScopePlanIssueKind.AmbiguousConstructor =>
                 $"{Subject} has several constructors that can be satisfied, and none of them is the clear choice",
             ScopePlanIssueKind.NoConstructor => $"{Subject} cannot be created: it has no public constructor",
+            ScopePlanIssueKind.BrokenConstraint =>
+                $"{Subject} cannot be created: its type arguments break a constraint of the registered open generic",
             ScopePlanIssueKind.OutsidePlannedScope =>
                 $"{Subject} needs {Related[0]}, which only handlers opened in a planned scope can take",
             ScopePlanIssueKind.ServiceLocator =>

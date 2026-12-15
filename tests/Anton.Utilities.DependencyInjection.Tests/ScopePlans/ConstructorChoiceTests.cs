@@ -91,6 +91,26 @@ public sealed class ConstructorChoiceTests
         public OptionalRival(A a) => _ = a;
     }
 
+    /// <summary>Microsoft DI's sort swaps the first two, and the second one is ambiguous when it comes first.</summary>
+    public sealed class SortSwapsSameLength
+    {
+        public SortSwapsSameLength(A a, B b) => _ = (a, b);
+
+        public SortSwapsSameLength(A a, A other) => _ = (a, other);
+
+        public SortSwapsSameLength(A a, B b, Missing missing) => _ = (a, b, missing);
+    }
+
+    /// <summary>The same in the order that ends up creatable.</summary>
+    public sealed class SortSwapsSameLengthBack
+    {
+        public SortSwapsSameLengthBack(A a, A other) => _ = (a, other);
+
+        public SortSwapsSameLengthBack(A a, B b) => _ = (a, b);
+
+        public SortSwapsSameLengthBack(A a, B b, Missing missing) => _ = (a, b, missing);
+    }
+
     public sealed class NoPublicConstructor
     {
         private NoPublicConstructor()
@@ -127,6 +147,8 @@ public sealed class ConstructorChoiceTests
             typeof(MarkedCannotBeSatisfied),
             typeof(MarkedTwice),
             typeof(OptionalRival),
+            typeof(SortSwapsSameLength),
+            typeof(SortSwapsSameLengthBack),
             typeof(NoPublicConstructor),
             typeof(AsksForBuiltIns),
             typeof(AsksForKeyedBuiltIn));

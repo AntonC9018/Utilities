@@ -40,11 +40,16 @@ public static class ScopePlanServiceCollectionExtensions
 
     /// <summary>
     /// A keyed seed. Consumers take it through <see cref="FromKeyedServicesAttribute"/>
-    /// and stay unkeyed themselves. Throws when a seed with the same key is already registered.
+    /// and stay unkeyed themselves. Throws when a seed with the same key is already registered,
+    /// and for <see cref="KeyedService.AnyKey"/>, because each seed is supplied for one key.
     /// </summary>
     public static IServiceCollection AddKeyedSeed<T>(this IServiceCollection services, object key)
         where T : class
     {
+        if (key == KeyedService.AnyKey)
+        {
+            throw new AnyKeySeedException(typeof(T));
+        }
         ImmutableArray<ServiceDescriptor> descriptors =
         [
             ServiceDescriptor.KeyedScoped<Slot<T>, Slot<T>>(key),
@@ -263,6 +268,16 @@ public static class ScopePlanServiceCollectionExtensions
             services.InstancesOf<HiddenNeed>());
         var search = new PlanErrorSearch(graph);
         return search.Find(services.InstancesOf<ExternalConsumer>());
+    }
+
+    /// <summary>Whether <paramref name="type"/> is an unkeyed seed, possibly replaced by a fixed value.</summary>
+    public static bool HasSeed(this IServiceCollection services, Type type)
+    {
+        var descriptor = services.FindScopeValue(ScopeNode.Unkeyed(type));
+        return descriptor?.ImplementationInstance is ScopeValueRegistration
+        {
+            Kind: ScopeValueKind.Seed or ScopeValueKind.FixedSeed,
+        };
     }
 
     /// <summary>Throws when <see cref="AddScopePlans"/> was not called.</summary>

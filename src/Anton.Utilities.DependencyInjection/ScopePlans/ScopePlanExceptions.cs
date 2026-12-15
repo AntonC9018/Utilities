@@ -157,6 +157,12 @@ public sealed class DuplicateScopeValueException(ScopeNode value)
     public ScopeNode Value { get; } = value;
 }
 
+public sealed class AnyKeySeedException(Type type)
+    : ScopePlanException($"The seed {type} needs a key of its own; KeyedService.AnyKey matches every key")
+{
+    public Type Type { get; } = type;
+}
+
 public sealed class ScopeValueNotRegisteredException(ScopeNode value)
     : ScopePlanException($"{value} is not registered as a scope value")
 {

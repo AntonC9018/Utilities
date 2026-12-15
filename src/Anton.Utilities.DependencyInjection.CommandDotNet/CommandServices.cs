@@ -27,7 +27,7 @@ public sealed class CommandServices : IAsyncDisposable
         _registrations = new(services);
         foreach (var converter in _registrations.Converters)
         {
-            if (services.All(d => d.ServiceType != converter.Seed))
+            if (!services.HasSeed(converter.Seed))
             {
                 throw new ArgumentSeedNotRegisteredException(arguments: converter.Arguments, seed: converter.Seed);
             }

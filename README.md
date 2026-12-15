@@ -13,7 +13,7 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
 - **`Anton.Utilities.DependencyInjection`** *(prerelease prototype)* —
   `Microsoft.Extensions.DependencyInjection` registration helpers, generic reflection helpers, and
   `ScopePlans`. Depends only on `Microsoft.Extensions.DependencyInjection`.
-  Its terms are defined in its [glossary](src/Anton.Utilities.DependencyInjection/GLOSSARY.md).
+  Its terms are defined in its [glossary].
 - **`Anton.Utilities.DependencyInjection.CommandDotNet`** *(prerelease prototype)* —
   Gives [CommandDotNet](https://commanddotnet.bilal-fazlani.com) commands their constructor
   parameters from the container, in one invocation scope per run. Depends only on
@@ -75,4 +75,6 @@ dotnet test Utilities.slnx -c Release --no-build
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/AntonC9018/Utilities/blob/main/LICENSE).
+
+[glossary]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection/GLOSSARY.md

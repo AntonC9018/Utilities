@@ -21,7 +21,7 @@ internal sealed class ConstructorReader(Func<ScopeNode, bool> canResolve)
     public ConstructorChoice ReadRegistered(Type implementation, object? key)
     {
         var constructors = ConstructorsOf(implementation);
-        if (constructors.Count == 0)
+        if (constructors.Length == 0)
         {
             return WithoutConstructor();
         }
@@ -49,7 +49,7 @@ internal sealed class ConstructorReader(Func<ScopeNode, bool> canResolve)
     public ConstructorChoice ReadActivated(Type type)
     {
         var constructors = ConstructorsOf(type);
-        if (constructors.Count == 0)
+        if (constructors.Length == 0)
         {
             return WithoutConstructor();
         }
@@ -73,16 +73,17 @@ internal sealed class ConstructorReader(Func<ScopeNode, bool> canResolve)
     }
 
     /// <summary>Longest first. Empty for a type that cannot be created, such as an interface.</summary>
-    private static List<ConstructorInfo> ConstructorsOf(Type type)
+    private static ConstructorInfo[] ConstructorsOf(Type type)
     {
         if (type.IsAbstract)
         {
             return [];
         }
-        return type
-            .GetConstructors(BindingFlags.Public | BindingFlags.Instance)
-            .OrderByDescending(ParameterCount)
-            .ToList();
+        var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        // Microsoft DI sorts with this too. It may reorder constructors of the same length, and the
+        // first one that can be satisfied is chosen.
+        Array.Sort(constructors, static (left, right) => ParameterCount(right) - ParameterCount(left));
+        return constructors;
     }
 
     private static int ParameterCount(ConstructorInfo constructor)

@@ -316,7 +316,9 @@ public sealed class ScopePlanGraph
             {
                 return WithoutInputs(containerKind);
             }
-            if (TryGetCollectionElement(node: node, element: out var element))
+            // Like any other service, a collection registered as itself is not built from its elements.
+            bool isRegistered = graph._index.Find(node).Source != ServiceSource.Missing;
+            if (!isRegistered && TryGetCollectionElement(node: node, element: out var element))
             {
                 return DescribeCollection(collection: node, element: element);
             }
@@ -349,8 +351,11 @@ public sealed class ScopePlanGraph
             var recipe = graph._index.Find(node);
             switch (recipe.Source)
             {
-                case ServiceSource.Missing or ServiceSource.BrokenConstraint:
+                case ServiceSource.Missing:
                     return WithoutInputs(ScopeNodeKind.Missing);
+                case ServiceSource.BrokenConstraint:
+                    var problem = new ScopePlanIssue(ScopePlanIssueKind.BrokenConstraint, node, Related: []);
+                    return new(ScopeNodeKind.Service, Inputs: [], [problem]);
                 case ServiceSource.Singleton:
                     return WithoutInputs(ScopeNodeKind.Singleton);
                 case ServiceSource.Lambda:
