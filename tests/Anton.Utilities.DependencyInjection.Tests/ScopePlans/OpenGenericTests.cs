@@ -58,7 +58,9 @@ public sealed class OpenGenericTests
 
         var query = ScopeNode.Unkeyed(typeof(LessonQuery));
         var source = ScopeNode.Unkeyed(typeof(SourceArgs));
-        Assert.Equal(expected: [query, source], actual: all.Closure.Seeds);
-        Assert.Equal(expected: [source], actual: single.Closure.Seeds);
+        ScopeNode[] both = [query, source];
+        Assert.Equal(expected: both, actual: all.Closure.Seeds.AsEnumerable());
+        var only = Assert.Single(single.Closure.Seeds);
+        Assert.Equal(expected: source, actual: only);
     }
 }
