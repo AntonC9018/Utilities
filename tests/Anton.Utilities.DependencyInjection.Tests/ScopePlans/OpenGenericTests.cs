@@ -63,4 +63,48 @@ public sealed class OpenGenericTests
         var only = Assert.Single(single.Closure.Seeds);
         Assert.Equal(expected: source, actual: only);
     }
+
+    private sealed class OptionalRepo(IRepo<string>? repo = null)
+    {
+        public IRepo<string>? Repo => repo;
+    }
+
+    /// <summary>Microsoft DI takes the registration for resolvable, and then fails to close it.</summary>
+    [Fact]
+    public void OptionalParameterWhoseConstraintTheTypeBreaksIsAnError()
+    {
+        static void Register(IServiceCollection services)
+        {
+            services.AddScoped(serviceType: typeof(IRepo<>), implementationType: typeof(ValueRepo<>));
+            services.AddScoped<OptionalRepo>();
+        }
+
+        var services = new ServiceCollection();
+        Register(services);
+        using var root = services.BuildServiceProvider();
+        using var scope = root.CreateScope();
+        Assert.Throws<ArgumentException>(() => scope.ServiceProvider.GetService<OptionalRepo>());
+
+        var node = GraphOf(Register).GetNode(ScopeNode.Unkeyed(typeof(OptionalRepo)));
+        var issue = Assert.Single(node.Closure.Issues);
+        Assert.Equal(expected: ScopePlanIssueKind.MissingRegistration, actual: issue.Kind);
+    }
+
+    [Fact]
+    public void AnyKeyRegistrationStandsInForAKeyWithoutItsOwn()
+    {
+        var graph = GraphOf(static s =>
+        {
+            s.AddKeyedScoped<IRepo<string>, NeedsSource>(KeyedService.AnyKey);
+            s.AddKeyedScoped<IRepo<string>, NeedsQuery<string>>("own");
+        });
+
+        var any = graph.GetNode(new(typeof(IRepo<string>), "other"));
+        var own = graph.GetNode(new(typeof(IRepo<string>), "own"));
+
+        var anySeed = Assert.Single(any.Closure.Seeds);
+        var ownSeed = Assert.Single(own.Closure.Seeds);
+        Assert.Equal(expected: typeof(SourceArgs), actual: anySeed.Type);
+        Assert.Equal(expected: typeof(LessonQuery), actual: ownSeed.Type);
+    }
 }

@@ -19,6 +19,9 @@ public abstract class ScopePlanException : Exception
     }
 }
 
+public sealed class ScopePlansNotAddedException()
+    : ScopePlanException("The services have no scope plans: call AddScopePlans first");
+
 public sealed class ScopeValueNotAvailableException(Type valueType)
     : ScopePlanException($"{valueType.Name} is not available: open the scope through ScopeForkFactory")
 {

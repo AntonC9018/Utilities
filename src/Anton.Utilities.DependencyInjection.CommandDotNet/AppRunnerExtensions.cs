@@ -25,10 +25,7 @@ public static class AppRunnerExtensions
         IServiceCollection services,
         Func<IServiceCollection, ServiceProvider>? buildContainer = null)
     {
-        if (services.All(d => d.ServiceType != typeof(ScopePlanGraph)))
-        {
-            throw new ScopePlansNotAddedException();
-        }
+        services.RequireScopePlans();
         var commandServices = new CommandServices(services, buildContainer ?? BuildValidated);
         runner.Configure(commandServices.Attach);
         return commandServices;

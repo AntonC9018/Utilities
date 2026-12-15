@@ -25,8 +25,7 @@ internal readonly record struct ScopeEnding(Task<Exception?> Completion, bool St
 /// A raw Microsoft DI scope has no such owner: it ends when the container disposes it, which a
 /// failing service can prevent.
 /// </summary>
-/// <remarks>Public only because the container creates <see cref="ScopeForkFactory{THandler}"/> from it.</remarks>
-public sealed class ScopeState : IAsyncDisposable
+internal sealed class ScopeState : IAsyncDisposable
 {
     private readonly Lock _lock = new();
     private readonly HashSet<ScopeState> _openForks = [];

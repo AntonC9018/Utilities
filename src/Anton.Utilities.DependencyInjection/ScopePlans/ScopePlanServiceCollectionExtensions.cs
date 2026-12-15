@@ -17,7 +17,7 @@ public static class ScopePlanServiceCollectionExtensions
             sp.GetServices<ScopeValueRegistration>(),
             sp.GetServices<HiddenNeed>()));
         services.TryAddSingleton(typeof(ScopePlan<>));
-        services.TryAddScoped(typeof(ScopeForkFactory<>));
+        services.TryAddScoped(service: typeof(ScopeForkFactory<>), implementationType: typeof(ContainerScopeForkFactory<>));
         services.TryAddScoped<ScopeState>();
         services.TryAddScoped(static sp => sp.GetRequiredService<ScopeState>().Resources);
         return services;
@@ -239,9 +239,9 @@ public static class ScopePlanServiceCollectionExtensions
     public static IServiceCollection AddExternalConsumer(
         this IServiceCollection services,
         Type consumer,
-        ImmutableArray<Type> dependencies)
+        IEnumerable<Type> dependencies)
     {
-        return services.AddSingleton(new ExternalConsumer(consumer, dependencies));
+        return services.AddSingleton(new ExternalConsumer(consumer, [.. dependencies]));
     }
 
     /// <summary>
@@ -256,12 +256,22 @@ public static class ScopePlanServiceCollectionExtensions
     /// </remarks>
     public static ImmutableArray<ScopePlanIssue> FindPlanErrors(this IServiceCollection services)
     {
+        services.RequireScopePlans();
         var graph = new ScopePlanGraph(
             services,
             services.InstancesOf<ScopeValueRegistration>(),
             services.InstancesOf<HiddenNeed>());
         var search = new PlanErrorSearch(graph);
         return search.Find(services.InstancesOf<ExternalConsumer>());
+    }
+
+    /// <summary>Throws when <see cref="AddScopePlans"/> was not called.</summary>
+    public static void RequireScopePlans(this IServiceCollection services)
+    {
+        if (services.All(d => d.ServiceType != typeof(ScopePlanGraph)))
+        {
+            throw new ScopePlansNotAddedException();
+        }
     }
 
     private static IEnumerable<T> InstancesOf<T>(this IServiceCollection services)

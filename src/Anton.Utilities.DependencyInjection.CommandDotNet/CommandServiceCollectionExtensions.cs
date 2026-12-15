@@ -30,8 +30,11 @@ public static class CommandServiceCollectionExtensions
     public static IServiceCollection AddCommand<TCommand>(this IServiceCollection services)
         where TCommand : class
     {
-        var registrations = new CommandRegistrations(services);
-        if (registrations.IsCommand(typeof(TCommand)))
+        bool isAdded = services
+            .Select(d => d.ImplementationInstance)
+            .OfType<CommandRegistration>()
+            .Any(c => c.Type == typeof(TCommand));
+        if (isAdded)
         {
             return services;
         }
@@ -79,7 +82,7 @@ public static class CommandServiceCollectionExtensions
                 continue;
             }
             bool isKeyed = parameter.IsDefined(typeof(FromKeyedServicesAttribute));
-            if (isKeyed || type.IsValueType)
+            if (isKeyed || type.IsValueType || type.IsByRef)
             {
                 throw new UnsupportedCommandParameterException(command, parameter);
             }

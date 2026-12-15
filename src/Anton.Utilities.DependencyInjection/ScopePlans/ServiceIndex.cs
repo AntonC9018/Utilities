@@ -6,6 +6,9 @@ internal enum ServiceSource
 {
     Missing,
 
+    /// <summary>The last registration is an open generic whose constraints the type breaks.</summary>
+    BrokenConstraint,
+
     /// <summary>Singletons cannot depend on scoped values, so the plan stops there.</summary>
     Singleton,
 
@@ -31,8 +34,6 @@ internal readonly record struct IndexedService(int Order, ServiceLifetime Lifeti
 /// <summary>Keeps no descriptors, so it never retains objects captured by factory lambdas.</summary>
 internal sealed class ServiceIndex
 {
-    private static readonly ServiceRecipe _missing = new(ServiceSource.Missing, Implementation: null);
-
     private readonly Dictionary<ScopeNode, List<IndexedService>> _services = [];
     private readonly Dictionary<ScopeNode, int> _positions = [];
 
@@ -62,18 +63,23 @@ internal sealed class ServiceIndex
 
     /// <summary>
     /// The registration Microsoft DI resolves for a single service: the last one for exactly this
-    /// type, or else the last open generic. One whose constraints the type breaks counts as missing.
+    /// type, or else the last open generic. <see cref="KeyedService.AnyKey"/> stands in for a key
+    /// without a registration of its own.
     /// </summary>
     public ServiceRecipe Find(ScopeNode node)
     {
-        var registrations = RegistrationsOf(node);
-        if (registrations.Count == 0)
+        var anyKey = node.Key is null ? node : new(node.Type, KeyedService.AnyKey);
+        List<IndexedService>[] candidates =
+        [
+            RegistrationsOf(node),
+            RegistrationsOf(anyKey),
+            OpenRegistrationsOf(node),
+            OpenRegistrationsOf(anyKey),
+        ];
+        var registrations = candidates.FirstOrDefault(c => c.Count > 0);
+        if (registrations is null)
         {
-            registrations = OpenRegistrationsOf(node);
-        }
-        if (registrations.Count == 0)
-        {
-            return _missing;
+            return new(ServiceSource.Missing, Implementation: null);
         }
         return RecipeOf(registrations[^1], node.Type);
     }
@@ -100,13 +106,19 @@ internal sealed class ServiceIndex
     /// Every registration in order, open generics included, as <see cref="IEnumerable{T}"/> resolves
     /// them. Those whose constraints the type breaks are left out.
     /// </summary>
-    public IEnumerable<ServiceRecipe> FindEach(ScopeNode node)
+    /// <param name="node">The element of the collection.</param>
+    /// <param name="exceptLastExact">
+    /// Leaves out what <see cref="Find"/> returns for a type registered as itself.
+    /// </param>
+    public IEnumerable<ServiceRecipe> FindEach(ScopeNode node, bool exceptLastExact)
     {
+        int skipped = exceptLastExact ? 1 : 0;
         return RegistrationsOf(node)
+            .SkipLast(skipped)
             .Concat(OpenRegistrationsOf(node))
             .OrderBy(r => r.Order)
             .Select(r => RecipeOf(r, node.Type))
-            .Where(r => r.Source != ServiceSource.Missing);
+            .Where(r => r.Source != ServiceSource.BrokenConstraint);
     }
 
     private List<IndexedService> RegistrationsOf(ScopeNode node)
@@ -132,7 +144,7 @@ internal sealed class ServiceIndex
             implementation = TryClose(implementation, serviceType.GenericTypeArguments);
             if (implementation is null)
             {
-                return _missing;
+                return new(ServiceSource.BrokenConstraint, Implementation: null);
             }
         }
         if (registration.Lifetime == ServiceLifetime.Singleton)

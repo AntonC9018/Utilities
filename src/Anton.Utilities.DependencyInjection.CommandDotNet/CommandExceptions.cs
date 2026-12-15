@@ -29,5 +29,9 @@ public sealed class CommandNotAddedException(Type dependency)
     public Type Dependency { get; } = dependency;
 }
 
-public sealed class ScopePlansNotAddedException()
-    : ScopePlanException("The services have no scope plans: call AddScopePlans before UseServices");
+public sealed class ArgumentSeedNotRegisteredException(Type arguments, Type seed)
+    : ScopePlanException($"{arguments.Name} is converted to {seed.Name}, which is not registered: call AddSeed for it")
+{
+    public Type Arguments { get; } = arguments;
+    public Type Seed { get; } = seed;
+}

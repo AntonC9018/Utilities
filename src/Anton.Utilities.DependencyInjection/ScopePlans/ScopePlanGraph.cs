@@ -349,7 +349,7 @@ public sealed class ScopePlanGraph
             var recipe = graph._index.Find(node);
             switch (recipe.Source)
             {
-                case ServiceSource.Missing:
+                case ServiceSource.Missing or ServiceSource.BrokenConstraint:
                     return WithoutInputs(ScopeNodeKind.Missing);
                 case ServiceSource.Singleton:
                     return WithoutInputs(ScopeNodeKind.Singleton);
@@ -366,12 +366,17 @@ public sealed class ScopePlanGraph
         {
             var inputs = new List<ScopeNode>();
             var problems = new List<ScopePlanIssue>();
-            foreach (var recipe in graph._index.FindEach(element))
+            // A scope value is its type's last registration; its own node has its seeds and initializers.
+            bool isScopeValue = graph.Values.Find(element) is not null;
+            if (isScopeValue)
+            {
+                inputs.Add(element);
+            }
+            foreach (var recipe in graph._index.FindEach(element, exceptLastExact: isScopeValue))
             {
                 if (recipe.Source == ServiceSource.Lambda)
                 {
-                    var subject = ScopeNode.Unkeyed(element.Type);
-                    problems.Add(new(ScopePlanIssueKind.LambdaRegistration, collection, [subject]));
+                    problems.Add(new(ScopePlanIssueKind.LambdaRegistration, collection, [element]));
                     inputs.AddRange(HiddenNeeds(element.Type));
                 }
                 else if (recipe.Source == ServiceSource.Type)

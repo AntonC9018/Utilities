@@ -44,6 +44,8 @@ internal sealed class CommandRegistrations
     /// <summary>Everything that some command takes from the invocation scope.</summary>
     public IReadOnlyCollection<Type> Dependencies => _dependencies;
 
+    public IEnumerable<ArgumentConverter> Converters => _converters.Values.SelectMany(c => c.Values);
+
     public bool IsCommand(Type type)
     {
         return _commands.Contains(type);

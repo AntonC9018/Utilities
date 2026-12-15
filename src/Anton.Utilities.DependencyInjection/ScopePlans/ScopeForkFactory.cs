@@ -9,22 +9,38 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 /// replaced, or when it is built through dependencies the plan cannot see.
 /// </remarks>
 [ScopeInfrastructure]
-public sealed class ScopeForkFactory<THandler>(
-    ScopePlan<THandler> plan,
-    ScopePlanGraph graph,
-    ScopeState current,
-    IServiceScopeFactory scopes)
+public abstract class ScopeForkFactory<THandler>
     where THandler : notnull
 {
-    private readonly PlannedScopeOpener<THandler> _opener = new(plan, graph, scopes, parent: current);
+    private protected ScopeForkFactory()
+    {
+    }
 
-    public ScopePlan Plan => plan.Plan;
+    public abstract ScopePlan Plan { get; }
 
     /// <summary>
     /// The fork is registered with its parent first, so a parent that starts ending meanwhile
     /// waits for it to settle. The plan and the seeds are checked before any initializer runs.
     /// </summary>
-    public ValueTask<PlannedScope<THandler>> OpenAsync(
+    public abstract ValueTask<PlannedScope<THandler>> OpenAsync(
+        Action<ScopeInputs>? supply,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>Created by the container, which needs a public constructor; the base keeps its parameters internal.</summary>
+internal sealed class ContainerScopeForkFactory<THandler>(
+    ScopePlan<THandler> plan,
+    ScopePlanGraph graph,
+    ScopeState current,
+    IServiceScopeFactory scopes)
+    : ScopeForkFactory<THandler>
+    where THandler : notnull
+{
+    private readonly PlannedScopeOpener<THandler> _opener = new(plan, graph, scopes, parent: current);
+
+    public override ScopePlan Plan => plan.Plan;
+
+    public override ValueTask<PlannedScope<THandler>> OpenAsync(
         Action<ScopeInputs>? supply,
         CancellationToken cancellationToken)
     {

@@ -294,15 +294,38 @@ public sealed class ScopeForkTests
         await using var root = CreateServices().Build();
         await using var invocation = root.CreateAsyncScope();
 
-        var parent = await invocation.ServiceProvider.OpenAsync<FailingParentHandler>(supply: null);
+        var parent = await invocation.ServiceProvider.OpenAsync<SlowEndingParentHandler>(supply: null);
         var child = await parent.Handler.Children.OpenAsync(supply: null, None);
+        var childHandler = child.Handler;
         var ownerEnding = child.DisposeAsync().AsTask();
+        await childHandler.Ending.Task;
         var parentEnding = parent.DisposeAsync().AsTask();
 
+        await Assert.ThrowsAsync<TimeoutException>(() => parentEnding.WaitAsync(TimeSpan.FromMilliseconds(100)));
+        childHandler.Released.SetResult();
         var exception = await Assert.ThrowsAsync<ScopeCleanupException>(() => ownerEnding);
         await parentEnding;
 
         Assert.IsType<ResourceCloseFailedException>(Assert.Single(exception.Failures));
+    }
+
+    private sealed class SlowEndingParentHandler(ScopeForkFactory<SlowEndingHandler> children)
+    {
+        public ScopeForkFactory<SlowEndingHandler> Children => children;
+    }
+
+    /// <summary>Ends only once released, and then fails to.</summary>
+    private sealed class SlowEndingHandler : IAsyncDisposable
+    {
+        public TaskCompletionSource Ending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask DisposeAsync()
+        {
+            Ending.SetResult();
+            await Released.Task;
+            throw new ResourceCloseFailedException();
+        }
     }
 
     [Fact]

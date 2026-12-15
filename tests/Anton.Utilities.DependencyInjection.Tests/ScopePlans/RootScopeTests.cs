@@ -130,6 +130,29 @@ public sealed class RootScopeTests
     }
 
     [Fact]
+    public async Task CollectionOfAScopeValueIsLoadedLikeTheValue()
+    {
+        await using var root = CreateServices().Build();
+
+        await Assert.ThrowsAsync<MissingSeedsException>(
+            async () => await root.OpenScopeAsync<AllSchedules>(inputs: null, None));
+        await using var scope = await root.OpenScopeAsync<AllSchedules>(SupplySource, None);
+
+        Assert.Single(scope.Handler.Schedules);
+    }
+
+    private sealed class AllSchedules(IEnumerable<LoadedSchedule> schedules)
+    {
+        public IEnumerable<LoadedSchedule> Schedules => schedules;
+    }
+
+    [Fact]
+    public void FindPlanErrorsNeedsScopePlans()
+    {
+        Assert.Throws<ScopePlansNotAddedException>(() => new ServiceCollection().FindPlanErrors());
+    }
+
+    [Fact]
     public void ReplacingChecksTheValueBeforeChangingAnything()
     {
         var services = CreateServices();

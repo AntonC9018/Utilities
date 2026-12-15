@@ -214,6 +214,16 @@ public sealed class CommandServicesTests
     }
 
     [Fact]
+    public void SeedOfAConverterMustBeRegistered()
+    {
+        var runner = new AppRunner<App>();
+        var services = CreateServices();
+        services.RemoveScopeValue<Source>();
+
+        Assert.Throws<ArgumentSeedNotRegisteredException>(() => runner.UseServices(services));
+    }
+
+    [Fact]
     public void CommandsThatCannotBeSuppliedAreRejectedWhenAdded()
     {
         var services = new ServiceCollection();
@@ -221,6 +231,7 @@ public sealed class CommandServicesTests
         Assert.Throws<CommandConstructorCountException>(() => services.AddCommand<TwoConstructors>());
         Assert.Throws<UnsupportedCommandParameterException>(() => services.AddCommand<TakesKeyed>());
         Assert.Throws<UnsupportedCommandParameterException>(() => services.AddCommand<TakesNumber>());
+        Assert.Throws<UnsupportedCommandParameterException>(() => services.AddCommand<TakesReference>());
         Assert.Empty(services);
     }
 
@@ -244,6 +255,14 @@ public sealed class CommandServicesTests
     private sealed class TakesKeyed
     {
         public TakesKeyed([FromKeyedServices("key")] EventLog log)
+        {
+            _ = log;
+        }
+    }
+
+    private sealed class TakesReference
+    {
+        public TakesReference(in EventLog log)
         {
             _ = log;
         }

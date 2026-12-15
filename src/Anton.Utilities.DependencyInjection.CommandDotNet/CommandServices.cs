@@ -25,6 +25,13 @@ public sealed class CommandServices : IAsyncDisposable
         _services = services;
         _buildContainer = buildContainer;
         _registrations = new(services);
+        foreach (var converter in _registrations.Converters)
+        {
+            if (services.All(d => d.ServiceType != converter.Seed))
+            {
+                throw new ArgumentSeedNotRegisteredException(arguments: converter.Arguments, seed: converter.Seed);
+            }
+        }
     }
 
     internal void Attach(AppConfigBuilder builder)
@@ -58,10 +65,10 @@ public sealed class CommandServices : IAsyncDisposable
         }
 
         var scope = await InvocationScope.OpenAsync(GetContainer(), inputs => SupplyArguments(steps, inputs));
-        context.Services.Add(scope);
         int exitCode;
         try
         {
+            context.Services.Add(scope);
             exitCode = await next(context);
         }
         catch (Exception failure)
