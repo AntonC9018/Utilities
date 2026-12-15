@@ -24,6 +24,15 @@ from package_artifact import (
 )
 from prepare_release import select_artifact, valid_run, verify_archive
 
+PRERELEASE_PACKAGES = frozenset({
+    "Anton.Utilities.DependencyInjection",
+    "Anton.Utilities.DependencyInjection.CommandDotNet",
+})
+EXTERNAL_DEPENDENCY_VERSIONS = {
+    "Microsoft.Extensions.DependencyInjection": "10.0.1",
+    "CommandDotNet": "8.1.1",
+}
+
 
 class ReleaseGuardTests(unittest.TestCase):
     def setUp(self):
@@ -43,7 +52,7 @@ class ReleaseGuardTests(unittest.TestCase):
             "head_repository": {"id": 123},
         }
         self.expected_versions = {
-            package_id: "0.2.0-preview.1" if package_id == "Anton.Utilities.DependencyInjection" else "0.2.0"
+            package_id: "0.2.0-preview.1" if package_id in PRERELEASE_PACKAGES else "0.2.0"
             for package_id, _ in PACKAGES
         }
         self.packages = {
@@ -217,8 +226,8 @@ class ReleaseGuardTests(unittest.TestCase):
         for dep_id in sorted(dep_ids):
             if dependency_versions and dep_id in dependency_versions:
                 dep_version = dependency_versions[dep_id]
-            elif dep_id == "Microsoft.Extensions.DependencyInjection":
-                dep_version = "10.0.1"
+            elif dep_id in EXTERNAL_DEPENDENCY_VERSIONS:
+                dep_version = EXTERNAL_DEPENDENCY_VERSIONS[dep_id]
             else:
                 dep_version = self.expected_versions[dep_id]
             dep_items.append(f'<dependency id="{dep_id}" version="{dep_version}" />')
@@ -279,7 +288,7 @@ class ReleaseGuardTests(unittest.TestCase):
                     spec = arguments[1]
                     if spec == f"{self.commit}:{PROPS_PATH}":
                         return "<Project><PropertyGroup><VersionPrefix>0.2.0</VersionPrefix></PropertyGroup></Project>"
-                    if spec.endswith("Anton.Utilities.DependencyInjection.csproj"):
+                    if any(spec.endswith(f"/{p}.csproj") for p in PRERELEASE_PACKAGES):
                         return "<Project><PropertyGroup><VersionSuffix>preview.1</VersionSuffix></PropertyGroup></Project>"
                     return "<Project><PropertyGroup /></Project>"
                 self.fail(f"Unexpected git call: {arguments}")

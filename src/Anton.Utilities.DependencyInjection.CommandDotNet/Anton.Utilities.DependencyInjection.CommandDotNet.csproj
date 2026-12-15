@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.DependencyInjection.CommandDotNet</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>Prototype wiring that gives CommandDotNet commands their dependencies from Microsoft.Extensions.DependencyInjection, one ScopePlans invocation scope per run.</Description>
+    <PackageTags>utilities;dependency-injection;di;scopeplans;commanddotnet;cli</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="CommandDotNet" Version="$(CommandDotNetVersion)" />
+    <ProjectReference Include="../Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj" />
+  </ItemGroup>
+</Project>

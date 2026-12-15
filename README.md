@@ -14,6 +14,10 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
   `Microsoft.Extensions.DependencyInjection` registration helpers, generic reflection helpers, and
   `ScopePlans`. Depends only on `Microsoft.Extensions.DependencyInjection`.
   Its terms are defined in its [glossary](src/Anton.Utilities.DependencyInjection/GLOSSARY.md).
+- **`Anton.Utilities.DependencyInjection.CommandDotNet`** *(prerelease prototype)* —
+  Gives [CommandDotNet](https://commanddotnet.bilal-fazlani.com) commands their constructor
+  parameters from the container, in one invocation scope per run. Depends only on
+  `Anton.Utilities.DependencyInjection` and `CommandDotNet`. See [below](#commands).
 - **`Anton.Utilities.RichText`** — Rich text AST nodes, `RichTextBuilder`,
   `RichTextInterpolatedStringHandler`, `RichTextFactory`, `RichTextVisitationMap`, and
   `SiblingTracking`. Depends only on `Anton.Utilities`.
@@ -27,6 +31,40 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
   and `<w:br />` line breaks. Depends only on `Anton.Utilities.RichText`.
 - **`Anton.Utilities.Wrappers`** — Roslyn source generator for strongly typed single-value wrappers
   and optional wrappers (`[Wrapper]`). Zero external NuGet dependencies.
+
+## Commands
+
+```csharp
+var services = new ServiceCollection();
+services.AddScopePlans();
+services.AddSingleton(settings);
+services.AddSeed<Source>();
+services.AddInitialized<Schedule, ScheduleLoader>(); // takes Source in its constructor
+services.AddArguments<SourceArguments, Source>(a => new Source(a.Directory));
+services.AddCommand<QueryCommands>();
+
+var runner = new AppRunner<QueryCommands>();
+await using (runner.UseServices(services))
+{
+    return await runner.RunAsync(args);
+}
+
+public sealed class QueryCommands(
+    ScopeForkFactory<QueryWorkflow> workflows,
+    CancellationToken cancellation)
+{
+    public async Task Lessons(SourceArguments source)
+    {
+        // Loads Schedule from the directory in `source`, then creates QueryWorkflow with it.
+        await using var scope = await workflows.OpenAsync(supply: null, cancellation);
+        scope.Handler.Run();
+    }
+}
+```
+
+In a test, `services.FindPlanErrors()` should be empty: it checks everything the commands and the
+handlers they open need, without creating any of it. `services.ReplaceScopeValue(schedule)` runs
+the app's own registrations with a fake value.
 
 ## Development
 

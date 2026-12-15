@@ -264,8 +264,7 @@ public static class ScopePlanServiceCollectionExtensions
     private static IEnumerable<T> InstancesOf<T>(this IServiceCollection services)
         where T : class
     {
-        return services.Where(d => !d.IsKeyedService)
-            .Select(d => d.ImplementationInstance)
+        return services.Select(d => d.ImplementationInstance)
             .OfType<T>();
     }
 }
