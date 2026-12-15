@@ -13,6 +13,7 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
 - **`Anton.Utilities.DependencyInjection`** *(prerelease prototype)* —
   `Microsoft.Extensions.DependencyInjection` registration helpers, generic reflection helpers, and
   `ScopePlans`. Depends only on `Microsoft.Extensions.DependencyInjection`.
+  Its terms are defined in its [glossary](src/Anton.Utilities.DependencyInjection/GLOSSARY.md).
 - **`Anton.Utilities.RichText`** — Rich text AST nodes, `RichTextBuilder`,
   `RichTextInterpolatedStringHandler`, `RichTextFactory`, `RichTextVisitationMap`, and
   `SiblingTracking`. Depends only on `Anton.Utilities`.
