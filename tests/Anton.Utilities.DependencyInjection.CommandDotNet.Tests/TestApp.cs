@@ -81,6 +81,9 @@ public sealed class App
 
     [Subcommand]
     public PlainCommands? Plain { get; set; }
+
+    [Subcommand]
+    public ForgottenCommands? Forgotten { get; set; }
 }
 
 public sealed class SourceArguments : IArgumentModel
@@ -194,5 +197,15 @@ public sealed class PlainCommands
     public int Run()
     {
         return 3;
+    }
+}
+
+/// <summary>Takes a service, but is not registered.</summary>
+[Command("forgotten")]
+public sealed class ForgottenCommands(RunService service)
+{
+    public void Run()
+    {
+        _ = service;
     }
 }

@@ -107,6 +107,12 @@ public sealed class CommandServicesTests
     }
 
     [Fact]
+    public async Task CommandThatWasNotAddedIsNamedAsTheProblem()
+    {
+        await Assert.ThrowsAsync<CommandNotAddedException>(() => RunAsync(CreateServices(), "forgotten", "Run"));
+    }
+
+    [Fact]
     public async Task ParallelRunsShareTheContainerAndNotTheScope()
     {
         var runner = new AppRunner<App>();

@@ -3,7 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Anton.Utilities.DependencyInjection.Tests.ScopePlans;
 
-/// <summary>The plan has an error exactly when Microsoft DI cannot create the class.</summary>
+/// <summary>
+/// The plan has an error exactly when Microsoft DI cannot create the class, and otherwise needs what
+/// the constructor it calls takes.
+/// </summary>
 public sealed class ConstructorChoiceTests
 {
     public sealed class A;
@@ -177,6 +180,12 @@ public sealed class ConstructorChoiceTests
         if (failure is null)
         {
             Assert.Empty(plan.Errors);
+            var planned = plan.Closure.Issues
+                .Where(i => i.Kind == ScopePlanIssueKind.LambdaRegistration)
+                .Select(i => i.Related[0].Type)
+                .ToHashSet();
+            var created = root.GetRequiredService<HashSet<Type>>();
+            Assert.Equal(expected: created, actual: planned);
         }
         else
         {
@@ -188,9 +197,18 @@ public sealed class ConstructorChoiceTests
     {
         var services = new ServiceCollection();
         services.AddScopePlans();
-        services.AddScoped<A>();
-        services.AddScoped<B>();
+        var created = new HashSet<Type>();
+        services.AddSingleton(created);
+        services.AddScoped(_ => Create<A>());
+        services.AddScoped(_ => Create<B>());
         add(services);
         return services.BuildServiceProvider(validateScopes: true);
+
+        T Create<T>()
+            where T : new()
+        {
+            created.Add(typeof(T));
+            return new();
+        }
     }
 }

@@ -43,7 +43,8 @@ public sealed class CommandServices : IAsyncDisposable
     {
         builder.UseParameterResolver(static context =>
         {
-            var scope = context.Services.GetOrThrow<InvocationScope>();
+            var scope = context.Services.GetOrDefault<InvocationScope>()
+                ?? throw new CommandNotAddedException(typeof(T));
             return scope.Services.GetRequiredService<T>();
         });
     }

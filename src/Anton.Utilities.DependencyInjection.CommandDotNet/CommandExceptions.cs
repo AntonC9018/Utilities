@@ -19,5 +19,15 @@ public sealed class UnsupportedCommandParameterException(Type command, Parameter
     public ParameterInfo Parameter { get; } = parameter;
 }
 
+/// <summary>
+/// CommandDotNet offers every command the types that some added command takes. They come from the
+/// invocation scope, which only the added ones have.
+/// </summary>
+public sealed class CommandNotAddedException(Type dependency)
+    : ScopePlanException($"The command takes {dependency.Name} from the services, but was not registered with AddCommand")
+{
+    public Type Dependency { get; } = dependency;
+}
+
 public sealed class ScopePlansNotAddedException()
     : ScopePlanException("The services have no scope plans: call AddScopePlans before UseServices");

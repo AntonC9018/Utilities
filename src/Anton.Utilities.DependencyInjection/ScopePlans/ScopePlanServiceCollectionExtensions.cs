@@ -251,6 +251,8 @@ public static class ScopePlanServiceCollectionExtensions
     /// </summary>
     /// <remarks>
     /// Seeds that nobody supplies, and fork factories behind an opaque dependency, are not found.
+    /// Whether registered services can be created, singletons included, is left to
+    /// <see cref="ServiceProviderOptions.ValidateOnBuild"/>.
     /// </remarks>
     public static ImmutableArray<ScopePlanIssue> FindPlanErrors(this IServiceCollection services)
     {
