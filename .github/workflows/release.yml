@@ -12,36 +12,52 @@ concurrency:
 
 jobs:
   publish:
-    name: Verify main artifact and publish
+    name: Publish the tested packages
     runs-on: ubuntu-latest
     environment: release
     permissions:
       contents: read
       actions: read
+      attestations: read
       id-token: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Check out trusted release guards from main
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - name: Verify release and retrieve the exact tested packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 build/prepare_release.py artifacts/publish
+      - name: Download the packages from CI
+        run: |
+          run=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --branch main --event push \
+            --status success --limit 1 --json databaseId \
+            --jq '.[0].databaseId // error("CI has not passed on main for this commit")')
+          gh run download "$run" --name packages --dir packages
+      - name: Check that CI signed them for this commit of main
+        working-directory: packages
+        run: |
+          for file in release.txt *.nupkg; do
+            gh attestation verify "$file" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" \
+              --source-ref refs/heads/main \
+              --source-digest "$GITHUB_SHA"
+          done
+      # CI lists the tag and all the packages in release.txt. Any other file must stop the release:
+      # `dotnet nuget push` also uploads a symbol package that lies next to a package.
+      - name: Check that the tag and the set of packages are the ones CI listed
+        working-directory: packages
+        run: |
+          {
+            echo "$GITHUB_REF_NAME"
+            find . -mindepth 1 ! -path ./release.txt -printf '%P\n' | LC_ALL=C sort
+          } | diff release.txt -
       - name: NuGet login with a temporary publishing key
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: nuget-login
         with:
           user: ${{ vars.NUGET_USER }}
-      - name: Publish verified packages to NuGet.org
+      - name: Publish the packages to NuGet.org
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: >-
-          dotnet nuget push "artifacts/publish/*.nupkg"
+          dotnet nuget push "packages/*.nupkg"
           --source https://api.nuget.org/v3/index.json
           --api-key "$NUGET_API_KEY" --skip-duplicate
