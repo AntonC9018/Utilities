@@ -22,6 +22,9 @@ public enum ScopePlanIssueKind
     /// </summary>
     OutsidePlannedScope,
 
+    /// <summary><c>AddHiddenNeeds</c> names a service, or a scope value, instead of the class behind it.</summary>
+    MisplacedHiddenNeeds,
+
     ServiceLocator,
     LambdaRegistration,
 }
@@ -90,6 +93,8 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
                 $"{Subject} cannot be created: its type arguments break a constraint of the registered open generic",
             ScopePlanIssueKind.OutsidePlannedScope =>
                 $"{Subject} needs {Related[0]}, which only handlers opened in a planned scope can take",
+            ScopePlanIssueKind.MisplacedHiddenNeeds =>
+                $"AddHiddenNeeds names {Subject}, which {Related[0]} provides; name {Related[0]} instead",
             ScopePlanIssueKind.ServiceLocator when Related.IsEmpty =>
                 $"{Subject} is opened as a handler: what it resolves is invisible to the plan",
             ScopePlanIssueKind.LambdaRegistration when Related.IsEmpty =>

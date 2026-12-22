@@ -33,6 +33,7 @@ public sealed record ScopeNodeInfo(ScopeNode Node, ScopeNodeKind Kind, Immutable
 public sealed class ScopePlanGraph
 {
     private readonly ServiceIndex _index;
+    private readonly HashSet<Type> _hiddenNeedOwners;
     private readonly Dictionary<ScopeNode, ScopeNodeInfo> _nodes = [];
     private readonly Dictionary<Type, ScopePlan> _plans = [];
     private readonly Lock _lock = new();
@@ -49,7 +50,34 @@ public sealed class ScopePlanGraph
     {
         _index = new(services);
         var effective = EffectiveDescriptors(services);
-        Values = new(values.Where(v => IsEffective(v, effective)), hiddenNeeds);
+        ImmutableArray<ScopeValueRegistration> effectiveValues = [.. values.Where(v => IsEffective(v, effective))];
+        Values = new(effectiveValues, hiddenNeeds);
+        _hiddenNeedOwners = HiddenNeedOwners(services, effectiveValues);
+    }
+
+    /// <summary>
+    /// The types whose own code can have hidden needs: every implementation, and every service that a
+    /// lambda of the app builds.
+    /// </summary>
+    private static HashSet<Type> HiddenNeedOwners(
+        IServiceCollection services,
+        ImmutableArray<ScopeValueRegistration> values)
+    {
+        var ownedByValues = values.SelectMany(v => v.OwnedDescriptors).ToHashSet();
+        var owners = new HashSet<Type>();
+        foreach (var descriptor in services)
+        {
+            var registration = IndexedService.Of(descriptor, order: 0);
+            if (registration.Implementation is { } implementation)
+            {
+                owners.Add(implementation);
+            }
+            else if (registration.ForwardedTo is null && !ownedByValues.Contains(descriptor))
+            {
+                owners.Add(descriptor.ServiceType);
+            }
+        }
+        return owners;
     }
 
     /// <summary>The descriptor Microsoft DI resolves for each service: the last one registered.</summary>
@@ -377,7 +405,7 @@ public sealed class ScopePlanGraph
             {
                 return WithoutInputs(kind);
             }
-            var creation = RegisteredCreation(producer, key: null);
+            var creation = RegisteredCreation(value.Node, producer);
             return new(kind, creation.Inputs, creation.Problems);
         }
 
@@ -398,9 +426,9 @@ public sealed class ScopePlanGraph
                     return new(ScopeNodeKind.Lambda, HiddenNeeds(node.Type), Problems: []);
                 case ServiceSource.Forwarded:
                     var target = ScopeNode.Unkeyed(recipe.Target!);
-                    return new(ScopeNodeKind.Service, [target], Problems: []);
+                    return new(ScopeNodeKind.Service, [target], MisplacedHiddenNeeds(service: node, provider: target));
                 default:
-                    var creation = RegisteredCreation(recipe.Target!, node.Key);
+                    var creation = RegisteredCreation(node, recipe.Target!);
                     return new(ScopeNodeKind.Service, creation.Inputs, creation.Problems);
             }
         }
@@ -426,9 +454,10 @@ public sealed class ScopePlanGraph
                     case ServiceSource.Forwarded:
                         var target = ScopeNode.Unkeyed(recipe.Target!);
                         inputs.Add(target);
+                        problems.AddRange(MisplacedHiddenNeeds(service: element, provider: target));
                         break;
                     case ServiceSource.Type:
-                        var creation = RegisteredCreation(recipe.Target!, element.Key);
+                        var creation = RegisteredCreation(element, recipe.Target!);
                         inputs.AddRange(creation.Inputs);
                         problems.AddRange(creation.Problems);
                         break;
@@ -495,9 +524,22 @@ public sealed class ScopePlanGraph
             }
         }
 
-        private Creation RegisteredCreation(Type implementation, object? key)
+        /// <param name="service">The service or scope value that <paramref name="implementation"/> provides.</param>
+        private Creation RegisteredCreation(ScopeNode service, Type implementation)
         {
-            return CreationOf(implementation, _constructors.ReadRegistered(implementation, key));
+            var creation = CreationOf(implementation, _constructors.ReadRegistered(implementation, service.Key));
+            var misplaced = MisplacedHiddenNeeds(service: service, provider: ScopeNode.Unkeyed(implementation));
+            return new(creation.Inputs, [.. creation.Problems, .. misplaced]);
+        }
+
+        /// <summary>Hidden needs belong to the class whose code has them, so naming its service does nothing.</summary>
+        private ImmutableArray<ScopePlanIssue> MisplacedHiddenNeeds(ScopeNode service, ScopeNode provider)
+        {
+            if (HiddenNeeds(service.Type).IsEmpty || graph._hiddenNeedOwners.Contains(service.Type))
+            {
+                return [];
+            }
+            return [new(ScopePlanIssueKind.MisplacedHiddenNeeds, service, [provider])];
         }
 
         private Creation CreationOf(Type implementation, ConstructorChoice constructor)
