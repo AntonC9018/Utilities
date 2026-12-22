@@ -361,8 +361,11 @@ public sealed class ScopePlanGraph
                 case ServiceSource.Lambda:
                     // A lambda has no implementation type, so its hidden needs are keyed by the service.
                     return new(ScopeNodeKind.Lambda, HiddenNeeds(node.Type), Problems: []);
+                case ServiceSource.Forwarded:
+                    var target = ScopeNode.Unkeyed(recipe.Target!);
+                    return new(ScopeNodeKind.Service, [target], Problems: []);
                 default:
-                    var creation = RegisteredCreation(recipe.Implementation!, node.Key);
+                    var creation = RegisteredCreation(recipe.Target!, node.Key);
                     return new(ScopeNodeKind.Service, creation.Inputs, creation.Problems);
             }
         }
@@ -379,16 +382,21 @@ public sealed class ScopePlanGraph
             }
             foreach (var recipe in graph._index.FindEach(element, exceptLastExact: isScopeValue))
             {
-                if (recipe.Source == ServiceSource.Lambda)
+                switch (recipe.Source)
                 {
-                    problems.Add(new(ScopePlanIssueKind.LambdaRegistration, collection, [element]));
-                    inputs.AddRange(HiddenNeeds(element.Type));
-                }
-                else if (recipe.Source == ServiceSource.Type)
-                {
-                    var creation = RegisteredCreation(recipe.Implementation!, element.Key);
-                    inputs.AddRange(creation.Inputs);
-                    problems.AddRange(creation.Problems);
+                    case ServiceSource.Lambda:
+                        problems.Add(new(ScopePlanIssueKind.LambdaRegistration, collection, [element]));
+                        inputs.AddRange(HiddenNeeds(element.Type));
+                        break;
+                    case ServiceSource.Forwarded:
+                        var target = ScopeNode.Unkeyed(recipe.Target!);
+                        inputs.Add(target);
+                        break;
+                    case ServiceSource.Type:
+                        var creation = RegisteredCreation(recipe.Target!, element.Key);
+                        inputs.AddRange(creation.Inputs);
+                        problems.AddRange(creation.Problems);
+                        break;
                 }
             }
             ImmutableArray<ScopeNode> distinctInputs = [.. inputs.Distinct()];

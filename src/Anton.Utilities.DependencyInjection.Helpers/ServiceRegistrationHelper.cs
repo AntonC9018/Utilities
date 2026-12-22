@@ -5,6 +5,11 @@ namespace Anton.Utilities.DependencyInjection.Helpers;
 
 public static class ServiceRegistrationHelper
 {
+    /// <summary>
+    /// Registers the class as every closed form of <paramref name="unboundServiceType"/> it
+    /// implements; several forms share one instance, through a <see cref="ForwardingDescriptor"/> each.
+    /// </summary>
+    /// <returns>Whether it implements any.</returns>
     public static bool RegisterImplementationsOfGenericService<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
     TImplementation>(
@@ -46,9 +51,9 @@ public static class ServiceRegistrationHelper
 
         void AddImpl(Type implementedInterface)
         {
-            var descriptor = new ServiceDescriptor(
-                serviceType: implementedInterface,
-                factory: static sp => sp.GetRequiredService<TImplementation>(),
+            var descriptor = new ForwardingDescriptor(
+                service: implementedInterface,
+                target: implementationType,
                 lifetime: lifetime);
             services.Add(descriptor);
         }
@@ -111,17 +116,21 @@ public static class ServiceRegistrationHelper
         return builder;
     }
 
+    /// <summary>
+    /// Registers <typeparamref name="TService"/> as the same instance, through a
+    /// <see cref="ForwardingDescriptor"/>.
+    /// </summary>
     public static ImplContext<TImpl> AsService<TImpl, TService>(
         this ImplContext<TImpl> builder,
         ServiceType<TService> service = default)
         where TImpl : class, TService
     {
         _ = service;
-        ServiceDescriptor item = new(
-            typeof(TService),
-            static sp => sp.GetRequiredService<TImpl>(),
-            builder._lifetime);
-        builder._services.Add(item);
+        var descriptor = new ForwardingDescriptor(
+            service: typeof(TService),
+            target: typeof(TImpl),
+            lifetime: builder._lifetime);
+        builder._services.Add(descriptor);
         return builder;
     }
 }

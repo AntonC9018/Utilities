@@ -6,3 +6,10 @@ public sealed class InvalidMarkerServiceInheritanceException(Type markerServiceT
     public Type MarkerServiceType { get; } = markerServiceType;
     public Type UnboundServiceType { get; } = unboundServiceType;
 }
+
+public sealed class InvalidForwardingException(Type service, Type target)
+    : InvalidOperationException($"{service.Name} cannot forward to {target.Name}: the target must be another type assignable to it")
+{
+    public Type Service { get; } = service;
+    public Type Target { get; } = target;
+}

@@ -1,3 +1,4 @@
+using Anton.Utilities.DependencyInjection.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Anton.Utilities.DependencyInjection.ScopePlans;
@@ -13,21 +14,32 @@ internal enum ServiceSource
     Singleton,
 
     Type,
+
+    /// <summary>Resolves another service, which <see cref="ForwardingDescriptor"/> names.</summary>
+    Forwarded,
+
     Lambda,
 }
 
-internal readonly record struct ServiceRecipe(ServiceSource Source, Type? Implementation);
+/// <param name="Target">The implementation, or the service a forwarded one resolves; null for other sources.</param>
+internal readonly record struct ServiceRecipe(ServiceSource Source, Type? Target);
 
 /// <summary>An open generic keeps its open implementation.</summary>
 /// <param name="Order">The position among all registrations.</param>
-internal readonly record struct IndexedService(int Order, ServiceLifetime Lifetime, Type? Implementation)
+/// <param name="ForwardedTo">The service it resolves, for a <see cref="ForwardingDescriptor"/>.</param>
+internal readonly record struct IndexedService(
+    int Order,
+    ServiceLifetime Lifetime,
+    Type? Implementation,
+    Type? ForwardedTo)
 {
     public static IndexedService Of(ServiceDescriptor descriptor, int order)
     {
         var implementation = descriptor.IsKeyedService
             ? descriptor.KeyedImplementationType
             : descriptor.ImplementationType;
-        return new(order, descriptor.Lifetime, implementation);
+        var forwardedTo = (descriptor as ForwardingDescriptor)?.Target;
+        return new(order, descriptor.Lifetime, Implementation: implementation, ForwardedTo: forwardedTo);
     }
 }
 
@@ -79,7 +91,7 @@ internal sealed class ServiceIndex
         var registrations = candidates.FirstOrDefault(c => c.Count > 0);
         if (registrations is null)
         {
-            return new(ServiceSource.Missing, Implementation: null);
+            return new(ServiceSource.Missing, Target: null);
         }
         return RecipeOf(registrations[^1], node.Type);
     }
@@ -144,16 +156,20 @@ internal sealed class ServiceIndex
             implementation = TryClose(implementation, serviceType.GenericTypeArguments);
             if (implementation is null)
             {
-                return new(ServiceSource.BrokenConstraint, Implementation: null);
+                return new(ServiceSource.BrokenConstraint, Target: null);
             }
         }
         if (registration.Lifetime == ServiceLifetime.Singleton)
         {
-            return new(ServiceSource.Singleton, Implementation: null);
+            return new(ServiceSource.Singleton, Target: null);
+        }
+        if (registration.ForwardedTo is { } target)
+        {
+            return new(ServiceSource.Forwarded, target);
         }
         if (implementation is null)
         {
-            return new(ServiceSource.Lambda, Implementation: null);
+            return new(ServiceSource.Lambda, Target: null);
         }
         return new(ServiceSource.Type, implementation);
     }
