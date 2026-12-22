@@ -56,8 +56,8 @@ internal sealed class ScopePlanGraph
     }
 
     /// <summary>
-    /// The types whose own code can have hidden needs: every implementation, and every service that a
-    /// lambda of the app builds.
+    /// The types whose own code can have hidden needs: every implementation, open generics as
+    /// registered, and every service that a lambda of the app builds.
     /// </summary>
     private static HashSet<Type> HiddenNeedOwners(
         IServiceCollection services,
@@ -78,6 +78,19 @@ internal sealed class ScopePlanGraph
             }
         }
         return owners;
+    }
+
+    private bool OwnsHiddenNeeds(Type type)
+    {
+        if (_hiddenNeedOwners.Contains(type))
+        {
+            return true;
+        }
+        if (type.IsConstructedGenericType && _hiddenNeedOwners.Contains(type.GetGenericTypeDefinition()))
+        {
+            return true;
+        }
+        return false;
     }
 
     /// <summary>The descriptor Microsoft DI resolves for each service: the last one registered.</summary>
@@ -545,7 +558,7 @@ internal sealed class ScopePlanGraph
         /// <summary>Hidden needs belong to the class whose code has them, so naming its service does nothing.</summary>
         private ImmutableArray<ScopePlanIssue> MisplacedHiddenNeeds(ScopeNode service, ScopeNode provider)
         {
-            if (HiddenNeeds(service.Type).IsEmpty || graph._hiddenNeedOwners.Contains(service.Type))
+            if (HiddenNeeds(service.Type).IsEmpty || graph.OwnsHiddenNeeds(service.Type))
             {
                 return [];
             }

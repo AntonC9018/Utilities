@@ -80,6 +80,25 @@ public sealed class HiddenNeedTests
         Assert.Empty(root.PlanOf<Consumer>().Errors);
     }
 
+    [Fact]
+    public void HiddenNeedsOfAClosedImplementationWithAnOpenRegistrationArePlanned()
+    {
+        var services = CreateServices();
+        services.AddScoped(typeof(OpenLocator<>));
+        services.AddHiddenNeeds<OpenLocator<int>, LessonQuery>();
+        using var root = services.Build();
+
+        var plan = root.PlanOf<OpenLocator<int>>();
+
+        Assert.Empty(plan.Errors);
+        Assert.Equal(expected: [typeof(LoadedSchedule)], actual: plan.Steps.Select(s => s.Value));
+    }
+
+    private sealed class OpenLocator<T>(IServiceProvider services)
+    {
+        public IServiceProvider Services => services;
+    }
+
     private interface ILocator;
 
     private sealed class Locator(IServiceProvider services) : ILocator
