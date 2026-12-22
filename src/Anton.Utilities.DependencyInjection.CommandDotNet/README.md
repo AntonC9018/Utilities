@@ -60,7 +60,8 @@ call `services.ReplaceScopeValue(schedule)` before `UseServices`.
 
 ## What to know
 
-- A command that is not registered with `AddCommand` works as it does without this package.
+- A command that is not registered with `AddCommand` works as it does without this package,
+  but it cannot take a type that a registered command takes in its constructor.
 - A command cannot take a seed or a loaded value itself; the workflows it opens can.
 - Run one command at a time: a CommandDotNet runner cannot run several in parallel.
 

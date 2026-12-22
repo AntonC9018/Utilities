@@ -218,6 +218,11 @@ public sealed class GuardedCommands(RunService service, EventLog log)
 [Command("plain")]
 public sealed class PlainCommands
 {
+    public void TakeService(RunService service)
+    {
+        _ = service;
+    }
+
     public int Run()
     {
         return 3;

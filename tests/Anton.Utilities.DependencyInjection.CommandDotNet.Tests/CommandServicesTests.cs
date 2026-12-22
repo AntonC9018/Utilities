@@ -121,6 +121,7 @@ public sealed class CommandServicesTests
     [Theory]
     [InlineData("forgotten", "Run")]
     [InlineData("guarded", "--Dir", "given", "forgotten", "Run")]
+    [InlineData("guarded", "--Dir", "given", "plain", "TakeService")]
     public async Task CommandThatWasNotAddedIsNamedAsTheProblem(params string[] args)
     {
         await Assert.ThrowsAsync<CommandNotAddedException>(() => RunAsync(CreateServices(), args));

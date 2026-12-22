@@ -110,10 +110,8 @@ public sealed class CommandServices : IAsyncDisposable
     {
         var dependencies = steps
             .Where(s => !IsRegistered(s))
-            .Select(s => s.Invocation.MethodInfo.ReflectedType)
-            .OfType<Type>()
-            .SelectMany(c => c.GetConstructors())
-            .SelectMany(c => c.GetParameters())
+            .SelectMany(s => MethodsCalledFor(s.Invocation.MethodInfo))
+            .SelectMany(m => m.GetParameters())
             .Select(p => p.ParameterType);
         foreach (var dependency in dependencies)
         {
@@ -122,6 +120,13 @@ public sealed class CommandServices : IAsyncDisposable
                 throw new CommandNotAddedException(dependency);
             }
         }
+    }
+
+    /// <summary>CommandDotNet resolves the parameters of the command method like those of the constructor.</summary>
+    private static IEnumerable<MethodBase> MethodsCalledFor(MethodInfo command)
+    {
+        var constructors = command.ReflectedType?.GetConstructors() ?? [];
+        return constructors.Append<MethodBase>(command);
     }
 
     private void SupplyArguments(IEnumerable<InvocationStep> steps, ScopeInputs inputs)
