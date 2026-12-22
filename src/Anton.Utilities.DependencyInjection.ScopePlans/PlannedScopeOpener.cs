@@ -165,7 +165,8 @@ internal sealed class PlannedScopeOpener<THandler>(
             return true;
         }
         var closure = graph.GetNode(node).Closure;
-        if (closure.IsOpaque)
+        // It may have been built from any of the replaced seeds.
+        if (closure.IsOpaque && replacedSeeds.Count > 0)
         {
             return false;
         }

@@ -48,18 +48,61 @@ public sealed class ScopeForkTests
     }
 
     [Fact]
-    public async Task OpaqueInitializedValuesAreRebuilt()
+    public async Task OpaqueInitializedValuesAreRebuiltOnlyWhenASeedIsReplaced()
     {
         await using var root = CreateServices().Build();
         await using var invocation = root.CreateAsyncScope();
-        var log = root.GetRequiredService<LoadLog>();
 
         await using var parent = await invocation.ServiceProvider.OpenAsync<LegacyReportHandler>(SupplySource);
-        await using var child = await parent.Handler.Children.OpenAsync(supply: null, None);
+        var children = parent.Handler.Children;
+        await using var same = await children.OpenAsync(supply: null, None);
+        await using var withNewSeed = await children.OpenAsync(s => s.Add(new QuizArgs(1)), None);
+        await using var withReplacedSeed = await children.OpenAsync(s => s.Add(new SourceArgs("other")), None);
 
-        Assert.Equal(expected: 1, actual: parent.Handler.Report.Load);
-        Assert.Equal(expected: 2, actual: child.Handler.Report.Load);
-        Assert.Equal(expected: 1, actual: log.Count("schedule"));
+        Assert.Same(expected: parent.Handler.Report, actual: same.Handler.Report);
+        Assert.Same(expected: parent.Handler.Report, actual: withNewSeed.Handler.Report);
+        Assert.Equal(expected: 2, actual: withReplacedSeed.Handler.Report.Load);
+    }
+
+    [Fact]
+    public async Task ResourcesOfBothKindsCloseLastAddedFirst()
+    {
+        await using var root = CreateServices().Build();
+        var closed = new List<string>();
+
+        await using (var scope = await root.OpenScopeAsync<ScopeResources>(inputs: null, None))
+        {
+#pragma warning disable CA2000 // The scope closes its resources.
+            scope.Handler.AddDisposable(new Resource("first", closed));
+            scope.Handler.AddAsyncDisposable(new AsyncResource("second", closed));
+            IDisposable both = new AsyncResource("third", closed);
+            scope.Handler.AddDisposable(both);
+#pragma warning restore CA2000
+        }
+
+        Assert.Equal(expected: ["third async", "second async", "first"], actual: closed);
+    }
+
+    private sealed class Resource(string name, List<string> closed) : IDisposable
+    {
+        public void Dispose()
+        {
+            closed.Add(name);
+        }
+    }
+
+    private sealed class AsyncResource(string name, List<string> closed) : IDisposable, IAsyncDisposable
+    {
+        public void Dispose()
+        {
+            closed.Add(name);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            closed.Add($"{name} async");
+            return ValueTask.CompletedTask;
+        }
     }
 
     [Fact]

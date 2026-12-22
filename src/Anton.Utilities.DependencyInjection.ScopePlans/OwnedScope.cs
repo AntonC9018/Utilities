@@ -64,20 +64,7 @@ internal sealed class OwnedScope : IAsyncDisposable
 
     private async ValueTask DisposeServicesAsync(CleanupFailures failures)
     {
-        await failures.Run(DisposeActivatedAsync);
+        await failures.Run(() => Disposal.DisposeAsync(_activated));
         await failures.Run(_scope.DisposeAsync);
-    }
-
-    private async ValueTask DisposeActivatedAsync()
-    {
-        switch (_activated)
-        {
-            case IAsyncDisposable asyncDisposable:
-                await asyncDisposable.DisposeAsync();
-                break;
-            case IDisposable disposable:
-                disposable.Dispose();
-                break;
-        }
     }
 }

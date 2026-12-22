@@ -5,8 +5,10 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 /// <summary>Opens forks of the scope it is resolved from. Resolved from a plain scope, there is nothing to inherit.</summary>
 /// <remarks>
 /// A fork inherits the parent's seeds and initialized values by reference. Seeds the caller
-/// supplies replace inherited ones; an initialized value is rebuilt when one of its seeds was
-/// replaced, or when it is built through dependencies the plan cannot see.
+/// supplies replace inherited ones, and the initialized values built from a replaced seed are loaded
+/// again. One that may depend on it, through dependencies the plan cannot see, is loaded again too;
+/// registering those dependencies by class instead of a lambda avoids that. A seed the parent did not
+/// have replaces nothing.
 /// </remarks>
 [ScopeInfrastructure]
 public abstract class ScopeForkFactory<THandler>

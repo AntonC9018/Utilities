@@ -85,7 +85,7 @@ internal sealed class RegistrySessionInitializer(ScopeResources resources, LoadL
     {
         log.Record("registry opened");
 #pragma warning disable CA2000 // ScopeResources closes the connection when the scope ends.
-        var connection = resources.Add(new RegistryConnection(log));
+        var connection = resources.AddAsyncDisposable(new RegistryConnection(log));
 #pragma warning restore CA2000
         return new(new RegistrySession(connection));
     }
@@ -193,9 +193,13 @@ internal sealed class LegacyReportInitializer(IServiceProvider services, LoadLog
     }
 }
 
-internal sealed class LegacyReportHandler(LegacyReport report, ScopeForkFactory<LegacyReportChild> children)
+internal sealed class LegacyReportHandler(
+    LegacyReport report,
+    SourceArgs source,
+    ScopeForkFactory<LegacyReportChild> children)
 {
     public LegacyReport Report => report;
+    public SourceArgs Source => source;
     public ScopeForkFactory<LegacyReportChild> Children => children;
 }
 
@@ -451,7 +455,7 @@ internal sealed class FailingSessionInitializer(ScopeResources resources) : IIni
     public ValueTask<FailingSession> InitializeAsync(CancellationToken cancellationToken)
     {
 #pragma warning disable CA2000 // ScopeResources closes the resource when the scope ends.
-        resources.Add(new FailingResource());
+        resources.AddAsyncDisposable(new FailingResource());
 #pragma warning restore CA2000
         return new(new FailingSession());
     }
