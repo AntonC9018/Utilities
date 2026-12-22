@@ -118,10 +118,13 @@ public sealed class CommandServicesTests
         Assert.Equal(expected: 0, actual: _builds);
     }
 
-    [Fact]
-    public async Task CommandThatWasNotAddedIsNamedAsTheProblem()
+    [Theory]
+    [InlineData("forgotten", "Run")]
+    [InlineData("guarded", "--Dir", "given", "forgotten", "Run")]
+    public async Task CommandThatWasNotAddedIsNamedAsTheProblem(params string[] args)
     {
-        await Assert.ThrowsAsync<CommandNotAddedException>(() => RunAsync(CreateServices(), "forgotten", "Run"));
+        await Assert.ThrowsAsync<CommandNotAddedException>(() => RunAsync(CreateServices(), args));
+        Assert.Empty(_log.Events);
     }
 
     [Fact]

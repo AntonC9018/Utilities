@@ -202,6 +202,9 @@ public sealed class GuardedCommands(RunService service, EventLog log)
     [Subcommand]
     public PlainCommands? Plain { get; set; }
 
+    [Subcommand]
+    public ForgottenCommands? Forgotten { get; set; }
+
     public async Task<int> Intercept(InterceptorExecutionDelegate next, SourceArguments source)
     {
         _ = service;

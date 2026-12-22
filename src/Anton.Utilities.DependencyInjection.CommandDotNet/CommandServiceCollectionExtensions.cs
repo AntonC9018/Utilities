@@ -61,6 +61,7 @@ public static class CommandServiceCollectionExtensions
         where TArguments : class, IArgumentModel
         where TSeed : class
     {
+        ArgumentNullException.ThrowIfNull(convert);
         var converter = new ArgumentConverter(
             Arguments: typeof(TArguments),
             Seed: typeof(TSeed),
