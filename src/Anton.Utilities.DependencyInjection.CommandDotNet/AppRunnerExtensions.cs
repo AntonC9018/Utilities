@@ -8,8 +8,12 @@ public static class AppRunnerExtensions
 {
     /// <summary>
     /// Makes the commands registered in <paramref name="services"/> get their constructor parameters
-    /// from it, each run in an invocation scope of its own. Other commands work as without it.
+    /// from it, each run in an invocation scope of its own. Other commands work as without it,
+    /// but cannot take a type that a registered one takes.
     /// </summary>
+    /// <remarks>
+    /// Run one command at a time: a CommandDotNet runner cannot run several in parallel.
+    /// </remarks>
     /// <param name="runner">The runner of the app's commands.</param>
     /// <param name="services">Complete by now; what is added later may be missed.</param>
     /// <param name="buildContainer">

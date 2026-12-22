@@ -2,7 +2,8 @@
   <Folder Name="/src/">
     <Project Path="src/Anton.Utilities/Anton.Utilities.csproj" />
     <Project Path="src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj" />
-    <Project Path="src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj" />
+    <Project Path="src/Anton.Utilities.DependencyInjection.Helpers/Anton.Utilities.DependencyInjection.Helpers.csproj" />
+    <Project Path="src/Anton.Utilities.DependencyInjection.ScopePlans/Anton.Utilities.DependencyInjection.ScopePlans.csproj" />
     <Project Path="src/Anton.Utilities.DependencyInjection.CommandDotNet/Anton.Utilities.DependencyInjection.CommandDotNet.csproj" />
     <Project Path="src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj" />
     <Project Path="src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj" />
@@ -15,7 +16,8 @@
   <Folder Name="/tests/">
     <Project Path="tests/Anton.Utilities.Tests/Anton.Utilities.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.Parsing.Tests/Anton.Utilities.Parsing.Tests.csproj" />
-    <Project Path="tests/Anton.Utilities.DependencyInjection.Tests/Anton.Utilities.DependencyInjection.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.DependencyInjection.Helpers.Tests/Anton.Utilities.DependencyInjection.Helpers.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.DependencyInjection.ScopePlans.Tests/Anton.Utilities.DependencyInjection.ScopePlans.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.DependencyInjection.CommandDotNet.Tests/Anton.Utilities.DependencyInjection.CommandDotNet.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.RichText.Tests/Anton.Utilities.RichText.Tests.csproj" />
     <Project Path="src/Anton.Utilities.Wrappers/Tests/Wrappers.SourceGenerator.Tests.csproj" />

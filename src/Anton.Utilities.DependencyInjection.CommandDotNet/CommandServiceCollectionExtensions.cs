@@ -50,8 +50,10 @@ public static class CommandServiceCollectionExtensions
     /// </summary>
     /// <param name="services">Must also register the seed with <c>AddSeed</c>.</param>
     /// <param name="convert">
-    /// Runs when the command opens a scope, so the command handles what it throws. Adding another
-    /// converter between the same two types replaces the earlier one.
+    /// Runs when the command opens a scope that may need the seed, itself or in the forks it can open,
+    /// so the command handles what it throws. Arguments that nothing needs are not converted, and a
+    /// mistake in them is not reported. Adding another converter between the same two types replaces
+    /// the earlier one.
     /// </param>
     public static IServiceCollection AddArguments<TArguments, TSeed>(
         this IServiceCollection services,
@@ -59,10 +61,11 @@ public static class CommandServiceCollectionExtensions
         where TArguments : class, IArgumentModel
         where TSeed : class
     {
+        ArgumentNullException.ThrowIfNull(convert);
         var converter = new ArgumentConverter(
             Arguments: typeof(TArguments),
             Seed: typeof(TSeed),
-            Supply: (arguments, inputs) => inputs.Add(convert((TArguments) arguments)));
+            Supply: (arguments, inputs) => inputs.AddLazy(() => convert((TArguments) arguments)));
         return services.AddSingleton(converter);
     }
 

@@ -16,6 +16,7 @@ public sealed class CommandServicesTests
         services.AddScopePlans();
         services.AddSingleton(_log);
         services.AddSingleton(new TeardownMode(teardownFails));
+        services.AddSingleton<RunCounter>();
         services.AddScoped<RunService>();
         services.AddSeed<Source>();
         services.AddInitialized<Schedule, ScheduleLoader>();
@@ -78,6 +79,17 @@ public sealed class CommandServicesTests
     }
 
     [Fact]
+    public async Task ArgumentsThatTheOpenedHandlerDoesNotNeedAreNotConverted()
+    {
+        var services = CreateServices();
+        services.AddArguments<SourceArguments, Source>(_ => throw new ConversionFailedException());
+
+        await RunAsync(services, "query", "OpenUnrelated");
+
+        Assert.Equal(expected: ["opened", "ended"], actual: _log.Events);
+    }
+
+    [Fact]
     public async Task InheritedCommandMethodRuns()
     {
         await RunAsync(CreateServices(), "query", "Inherited");
@@ -106,32 +118,27 @@ public sealed class CommandServicesTests
         Assert.Equal(expected: 0, actual: _builds);
     }
 
-    [Fact]
-    public async Task CommandThatWasNotAddedIsNamedAsTheProblem()
+    [Theory]
+    [InlineData("forgotten", "Run")]
+    [InlineData("guarded", "--Dir", "given", "forgotten", "Run")]
+    [InlineData("guarded", "--Dir", "given", "plain", "TakeService")]
+    public async Task CommandThatWasNotAddedIsNamedAsTheProblem(params string[] args)
     {
-        await Assert.ThrowsAsync<CommandNotAddedException>(() => RunAsync(CreateServices(), "forgotten", "Run"));
+        await Assert.ThrowsAsync<CommandNotAddedException>(() => RunAsync(CreateServices(), args));
+        Assert.Empty(_log.Events);
     }
 
     [Fact]
-    public async Task ParallelRunsShareTheContainerAndNotTheScope()
+    public async Task RunsShareTheContainerAndNotTheScope()
     {
         var runner = new AppRunner<App>();
         await using var commands = runner.UseServices(CreateServices(), CountingBuild);
 
-        var runs = Enumerable.Range(start: 0, count: 20)
-            .Select(_ => Task.Run(ShowService));
-        await Task.WhenAll(runs);
+        await runner.RunAsync("query", "ShowService");
+        await runner.RunAsync("query", "ShowService");
 
         Assert.Equal(expected: 1, actual: _builds);
-        var services = _log.Events.Where(e => e != "ended")
-            .Distinct();
-        Assert.Equal(expected: 20, actual: services.Count());
-        Assert.Equal(expected: 40, actual: _log.Events.Count);
-
-        Task<int> ShowService()
-        {
-            return runner.RunAsync("query", "ShowService");
-        }
+        Assert.Equal(expected: ["service 1", "ended", "service 2", "ended"], actual: _log.Events);
     }
 
     [Fact]

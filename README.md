@@ -10,14 +10,18 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
   Zero external NuGet dependencies.
 - **`Anton.Utilities.Parsing`** — `SequenceReader`, `Lexer`, and typed lexer exceptions.
   Depends only on `Anton.Utilities`.
-- **`Anton.Utilities.DependencyInjection`** *(prerelease prototype)* —
-  `Microsoft.Extensions.DependencyInjection` registration helpers, generic reflection helpers, and
-  `ScopePlans`. Depends only on `Microsoft.Extensions.DependencyInjection`.
-  Its terms are defined in its [glossary].
-- **`Anton.Utilities.DependencyInjection.CommandDotNet`** *(prerelease prototype)* —
+- **[`Anton.Utilities.DependencyInjection.Helpers`][di-helpers]** *(prerelease)* —
+  Registers one class under several services, or under every closed form of a generic service.
+  Depends only on `Microsoft.Extensions.DependencyInjection.Abstractions`.
+- **[`Anton.Utilities.DependencyInjection.ScopePlans`][di-scopeplans]** *(prerelease)* —
+  Scopes that load what a class needs before creating it, and can be checked in a test.
+  Depends only on `Anton.Utilities.DependencyInjection.Helpers` and
+  `Microsoft.Extensions.DependencyInjection.Abstractions`.
+- **[`Anton.Utilities.DependencyInjection.CommandDotNet`][di-commanddotnet]** *(prerelease)* —
   Gives [CommandDotNet](https://commanddotnet.bilal-fazlani.com) commands their constructor
-  parameters from the container, in one invocation scope per run. Depends only on
-  `Anton.Utilities.DependencyInjection` and `CommandDotNet`. See [below](#commands).
+  parameters from the container, in one scope per run. Depends only on
+  `Anton.Utilities.DependencyInjection.ScopePlans`, `CommandDotNet` and
+  `Microsoft.Extensions.DependencyInjection`.
 - **`Anton.Utilities.RichText`** — Rich text AST nodes, `RichTextBuilder`,
   `RichTextInterpolatedStringHandler`, `RichTextFactory`, `RichTextVisitationMap`, and
   `SiblingTracking`. Depends only on `Anton.Utilities`.
@@ -32,40 +36,6 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
 - **`Anton.Utilities.Wrappers`** — Roslyn source generator for strongly typed single-value wrappers
   and optional wrappers (`[Wrapper]`). Zero external NuGet dependencies.
 
-## Commands
-
-```csharp
-var services = new ServiceCollection();
-services.AddScopePlans();
-services.AddSingleton(settings);
-services.AddSeed<Source>();
-services.AddInitialized<Schedule, ScheduleLoader>(); // takes Source in its constructor
-services.AddArguments<SourceArguments, Source>(a => new Source(a.Directory));
-services.AddCommand<QueryCommands>();
-
-var runner = new AppRunner<QueryCommands>();
-await using (runner.UseServices(services))
-{
-    return await runner.RunAsync(args);
-}
-
-public sealed class QueryCommands(
-    ScopeForkFactory<QueryWorkflow> workflows,
-    CancellationToken cancellation)
-{
-    public async Task Lessons(SourceArguments source)
-    {
-        // Loads Schedule from the directory in `source`, then creates QueryWorkflow with it.
-        await using var scope = await workflows.OpenAsync(supply: null, cancellation);
-        scope.Handler.Run();
-    }
-}
-```
-
-In a test, `services.FindPlanErrors()` should be empty: it checks everything the commands and the
-handlers they open need, without creating any of it. `services.ReplaceScopeValue(schedule)` runs
-the app's own registrations with a fake value.
-
 ## Development
 
 ```bash
@@ -77,4 +47,6 @@ dotnet test Utilities.slnx -c Release --no-build
 
 MIT — see [LICENSE](https://github.com/AntonC9018/Utilities/blob/main/LICENSE).
 
-[glossary]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection/GLOSSARY.md
+[di-helpers]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.Helpers/README.md
+[di-scopeplans]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.ScopePlans/README.md
+[di-commanddotnet]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.CommandDotNet/README.md

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.DependencyInjection.ScopePlans</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>Scopes for Microsoft.Extensions.DependencyInjection that load what a class needs, possibly asynchronously, before creating it, and can be checked without running anything.</Description>
+    <PackageTags>utilities;dependency-injection;di;scopeplans</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what needs an explanation is documented. -->
+    <NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(MicrosoftExtensionsDependencyInjectionVersion)" />
+    <ProjectReference Include="../Anton.Utilities.DependencyInjection.Helpers/Anton.Utilities.DependencyInjection.Helpers.csproj" />
+    <InternalsVisibleTo Include="Anton.Utilities.DependencyInjection.ScopePlans.Tests" />
+  </ItemGroup>
+</Project>

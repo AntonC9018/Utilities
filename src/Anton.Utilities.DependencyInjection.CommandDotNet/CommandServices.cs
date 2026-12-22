@@ -63,6 +63,7 @@ public sealed class CommandServices : IAsyncDisposable
         {
             return await next(context);
         }
+        RejectUnregistered(steps);
 
         var scope = await InvocationScope.OpenAsync(GetContainer(), inputs => SupplyArguments(steps, inputs));
         int exitCode;
@@ -99,6 +100,33 @@ public sealed class CommandServices : IAsyncDisposable
     private bool IsRegistered(InvocationStep step)
     {
         return step.Invocation.MethodInfo.ReflectedType is { } commandClass && _registrations.IsCommand(commandClass);
+    }
+
+    /// <summary>
+    /// A registered interceptor opens the invocation scope for every step of the run, so without this an
+    /// unregistered command would get its dependencies too, and no test would check them.
+    /// </summary>
+    private void RejectUnregistered(IEnumerable<InvocationStep> steps)
+    {
+        var dependencies = steps
+            .Where(s => !IsRegistered(s))
+            .SelectMany(s => MethodsCalledFor(s.Invocation.MethodInfo))
+            .SelectMany(m => m.GetParameters())
+            .Select(p => p.ParameterType);
+        foreach (var dependency in dependencies)
+        {
+            if (_registrations.Dependencies.Contains(dependency))
+            {
+                throw new CommandNotAddedException(dependency);
+            }
+        }
+    }
+
+    /// <summary>CommandDotNet resolves the parameters of the command method like those of the constructor.</summary>
+    private static IEnumerable<MethodBase> MethodsCalledFor(MethodInfo command)
+    {
+        var constructors = command.ReflectedType?.GetConstructors() ?? [];
+        return constructors.Append<MethodBase>(command);
     }
 
     private void SupplyArguments(IEnumerable<InvocationStep> steps, ScopeInputs inputs)

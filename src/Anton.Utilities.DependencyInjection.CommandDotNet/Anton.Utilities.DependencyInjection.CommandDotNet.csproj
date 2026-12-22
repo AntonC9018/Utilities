@@ -2,7 +2,7 @@
   <PropertyGroup>
     <PackageId>Anton.Utilities.DependencyInjection.CommandDotNet</PackageId>
     <VersionSuffix>preview.1</VersionSuffix>
-    <Description>Prototype wiring that gives CommandDotNet commands their dependencies from Microsoft.Extensions.DependencyInjection, one ScopePlans invocation scope per run.</Description>
+    <Description>Gives CommandDotNet commands their dependencies from Microsoft.Extensions.DependencyInjection, one ScopePlans invocation scope per run.</Description>
     <PackageTags>utilities;dependency-injection;di;scopeplans;commanddotnet;cli</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Only what needs an explanation is documented. -->
@@ -10,8 +10,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="CommandDotNet" Version="$(CommandDotNetVersion)" />
-    <ProjectReference Include="../Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(MicrosoftExtensionsDependencyInjectionVersion)" />
+    <ProjectReference Include="../Anton.Utilities.DependencyInjection.ScopePlans/Anton.Utilities.DependencyInjection.ScopePlans.csproj" />
   </ItemGroup>
 </Project>

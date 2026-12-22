@@ -16,11 +16,13 @@ from check_packages import (
 )
 
 PRERELEASE_PACKAGES = frozenset({
-    "Anton.Utilities.DependencyInjection",
+    "Anton.Utilities.DependencyInjection.Helpers",
+    "Anton.Utilities.DependencyInjection.ScopePlans",
     "Anton.Utilities.DependencyInjection.CommandDotNet",
 })
 EXTERNAL_DEPENDENCY_VERSIONS = {
     "Microsoft.Extensions.DependencyInjection": "10.0.1",
+    "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.1",
     "CommandDotNet": "8.1.1",
 }
 
