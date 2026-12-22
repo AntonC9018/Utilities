@@ -22,6 +22,8 @@ public sealed class QueryHandler(Schedule schedule)
     public string Directory => schedule.Directory;
 }
 
+public sealed class UnrelatedHandler;
+
 /// <summary>What happened in one test app, in order.</summary>
 public sealed class EventLog
 {
@@ -51,9 +53,21 @@ public sealed class EventLog
 /// <summary>Whether ending a run's services fails.</summary>
 public sealed record TeardownMode(bool Fails);
 
-/// <summary>Scoped, so each run has its own.</summary>
-public sealed class RunService(EventLog log, TeardownMode mode) : IDisposable
+public sealed class RunCounter
 {
+    private int _count;
+
+    public int Next()
+    {
+        return ++_count;
+    }
+}
+
+/// <summary>Scoped, so each run has its own.</summary>
+public sealed class RunService(EventLog log, TeardownMode mode, RunCounter counter) : IDisposable
+{
+    public int Number { get; } = counter.Next();
+
     public void Dispose()
     {
         log.Add("ended");
@@ -108,6 +122,7 @@ public abstract class CommandsBase(EventLog log)
 [Command("query")]
 public sealed class QueryCommands(
     ScopeForkFactory<QueryHandler> handlers,
+    ScopeForkFactory<UnrelatedHandler> unrelated,
     RunService service,
     EventLog log,
     CancellationToken cancellation)
@@ -138,6 +153,13 @@ public sealed class QueryCommands(
         return QueryAsync(static _ => { });
     }
 
+    public async Task OpenUnrelated(SourceArguments source)
+    {
+        _ = source;
+        await using var scope = await unrelated.OpenAsync(cancellation);
+        _log.Add("opened");
+    }
+
     public async Task ReportBadArguments(SourceArguments source)
     {
         _ = source;
@@ -163,8 +185,7 @@ public sealed class QueryCommands(
 
     public void ShowService()
     {
-        int id = service.GetHashCode();
-        _log.Add($"service {id}");
+        _log.Add($"service {service.Number}");
     }
 
     private async Task QueryAsync(Action<ScopeInputs> inputs)

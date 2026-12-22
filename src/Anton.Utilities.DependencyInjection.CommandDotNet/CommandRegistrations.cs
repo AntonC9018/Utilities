@@ -10,7 +10,7 @@ internal sealed record CommandRegistration(Type Type, ImmutableArray<Type> Depen
 
 /// <param name="Arguments">The argument class it converts.</param>
 /// <param name="Seed">The seed it makes.</param>
-/// <param name="Supply">Converts an instance of the argument class and adds the seed.</param>
+/// <param name="Supply">Adds the seed, made from an instance of the argument class once it is needed.</param>
 internal sealed record ArgumentConverter(Type Arguments, Type Seed, Action<object, ScopeInputs> Supply);
 
 /// <summary>

@@ -151,6 +151,16 @@ internal sealed class ScopePlanGraph
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="handler"/>, or a handler that can be opened from it, needs
+    /// <paramref name="seed"/>, or hides what it needs.
+    /// </summary>
+    public bool MayNeedSeed(Type handler, ScopeNode seed)
+    {
+        return PlansReachableFrom([handler])
+            .Any(p => p.Closure.IsOpaque || p.Closure.Seeds.Contains(seed));
+    }
+
     public ScopeNodeInfo GetNode(ScopeNode node)
     {
         lock (_lock)

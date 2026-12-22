@@ -66,14 +66,20 @@ internal sealed class PlannedScopeOpener<THandler>(
         var supplied = new ScopeInputs();
         parent?.SharedInputs?.Invoke(supplied);
         inputs?.Invoke(supplied);
-        var seeds = supplied.Seeds
-            .Where(s => !graph.Values.IsFixedSeed(s.Key))
-            .ToDictionary();
-        ImmutableArray<ScopeNode> unregistered = [.. seeds.Keys.Where(n => !graph.Values.IsSeed(n))];
+        ImmutableArray<ScopeNode> unregistered =
+        [
+            .. supplied.Seeds.Keys
+                .Concat(supplied.LazySeeds.Keys)
+                .Where(n => !graph.Values.IsSeed(n) && !graph.Values.IsFixedSeed(n)),
+        ];
         if (unregistered.Length > 0)
         {
             throw new UnregisteredSeedsException(scopePlan.Root, unregistered);
         }
+        supplied.CreateLazySeeds(n => !graph.Values.IsFixedSeed(n) && graph.MayNeedSeed(scopePlan.Root, n));
+        var seeds = supplied.Seeds
+            .Where(s => !graph.Values.IsFixedSeed(s.Key))
+            .ToDictionary();
         ImmutableArray<ScopeNode> missing =
         [
             .. scopePlan.Seeds.Where(n => !seeds.ContainsKey(n) && !parentValues.ContainsKey(n)),
