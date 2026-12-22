@@ -12,15 +12,16 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
   Depends only on `Anton.Utilities`.
 - **[`Anton.Utilities.DependencyInjection.Helpers`][di-helpers]** *(prerelease)* —
   Registers one class under several services, or under every closed form of a generic service.
-  Depends only on `Microsoft.Extensions.DependencyInjection`.
+  Depends only on `Microsoft.Extensions.DependencyInjection.Abstractions`.
 - **[`Anton.Utilities.DependencyInjection.ScopePlans`][di-scopeplans]** *(prerelease)* —
   Scopes that load what a class needs before creating it, and can be checked in a test.
   Depends only on `Anton.Utilities.DependencyInjection.Helpers` and
-  `Microsoft.Extensions.DependencyInjection`.
+  `Microsoft.Extensions.DependencyInjection.Abstractions`.
 - **[`Anton.Utilities.DependencyInjection.CommandDotNet`][di-commanddotnet]** *(prerelease)* —
   Gives [CommandDotNet](https://commanddotnet.bilal-fazlani.com) commands their constructor
   parameters from the container, in one scope per run. Depends only on
-  `Anton.Utilities.DependencyInjection.ScopePlans` and `CommandDotNet`.
+  `Anton.Utilities.DependencyInjection.ScopePlans`, `CommandDotNet` and
+  `Microsoft.Extensions.DependencyInjection`.
 - **`Anton.Utilities.RichText`** — Rich text AST nodes, `RichTextBuilder`,
   `RichTextInterpolatedStringHandler`, `RichTextFactory`, `RichTextVisitationMap`, and
   `SiblingTracking`. Depends only on `Anton.Utilities`.
