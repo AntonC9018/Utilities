@@ -58,6 +58,20 @@ public sealed class DisposableScopeValueException(ScopeNode node)
     public ScopeNode Node { get; } = node;
 }
 
+public sealed class NullSeedException(ScopeNode seed)
+    : ScopePlanException($"The value supplied for the seed {seed} is null")
+{
+    public ScopeNode Seed { get; } = seed;
+}
+
+/// <param name="producer">The factory or initializer that returned null.</param>
+public sealed class NullScopeValueException(ScopeNode value, Type producer)
+    : ScopePlanException($"{producer.Name} returned null for {value}")
+{
+    public ScopeNode Value { get; } = value;
+    public Type Producer { get; } = producer;
+}
+
 public sealed class ForkLeftOpenException(ImmutableArray<Type> forks)
     : ScopePlanException(
         $"A scope ended with open forks [{string.Join(", ", forks.Select(f => f.Name))}]; dispose each fork you open")

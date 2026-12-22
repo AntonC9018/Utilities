@@ -24,6 +24,7 @@ internal sealed class PlannedScopeOpener<THandler>(
             var parentValues = parent?.Values ?? ImmutableDictionary<ScopeNode, object>.Empty;
             var seeds = CheckSeeds(supply, parentValues);
             await FillAsync(scope, seeds, parentValues, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             var handler = scope.GetOrActivate<THandler>();
             if (scope.State.TryPublish())
             {
@@ -136,9 +137,10 @@ internal sealed class PlannedScopeOpener<THandler>(
             {
                 continue;
             }
+            cancellationToken.ThrowIfCancellationRequested();
             var initializer = (IInitializer) scope.Services.GetRequiredService(step.Initializer);
             var value = await initializer.InitializeUntypedAsync(cancellationToken);
-            ScopeValueGuard.RejectDisposable(node, value);
+            ScopeValueGuard.CheckProduced(node, value, step.Initializer);
             Fill(scope, node, value);
         }
     }

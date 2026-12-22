@@ -22,7 +22,7 @@ public sealed class ScopeInputs
 
     private ScopeInputs Add(ScopeNode node, object value)
     {
-        ScopeValueGuard.RejectDisposable(node, value);
+        ScopeValueGuard.CheckSupplied(node, value);
         Seeds[node] = value;
         return this;
     }

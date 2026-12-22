@@ -84,7 +84,7 @@ public static class ScopePlanServiceCollectionExtensions
             ServiceDescriptor.Scoped(static sp =>
             {
                 var value = sp.GetRequiredService<TFactory>().Create();
-                ScopeValueGuard.RejectDisposable(ScopeNode.Unkeyed(typeof(T)), value);
+                ScopeValueGuard.CheckProduced(ScopeNode.Unkeyed(typeof(T)), value, producer: typeof(TFactory));
                 return value;
             }),
         ];
@@ -197,6 +197,7 @@ public static class ScopePlanServiceCollectionExtensions
         object value,
         ServiceDescriptor descriptor)
     {
+        ArgumentNullException.ThrowIfNull(value);
         ScopeValueGuard.RejectDisposable(node, value);
         var replaced = services.TakeScopeValue(node);
         var kind = replaced.Kind is ScopeValueKind.Seed or ScopeValueKind.FixedSeed
@@ -307,16 +308,5 @@ public static class ScopePlanServiceCollectionExtensions
     {
         return services.Select(d => d.ImplementationInstance)
             .OfType<T>();
-    }
-}
-
-internal static class ScopeValueGuard
-{
-    public static void RejectDisposable(ScopeNode node, object value)
-    {
-        if (value is IDisposable or IAsyncDisposable)
-        {
-            throw new DisposableScopeValueException(node);
-        }
     }
 }
