@@ -5,15 +5,17 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 /// <summary>A class that something other than the container creates, such as a command.</summary>
 internal sealed record ExternalConsumer(Type Type, ImmutableArray<Type> Dependencies);
 
-/// <summary>Collects the plan errors of every handler that can be reached through fork factories.</summary>
+/// <summary>A handler that is opened without a fork factory the plan could find it through.</summary>
+internal sealed record RootPlan(Type Handler);
+
+/// <summary>Collects the plan errors of every handler that can be opened, as far as the plan can tell.</summary>
 internal sealed class PlanErrorSearch(ScopePlanGraph graph)
 {
     private readonly HashSet<ScopePlanIssue> _seen = [];
     private readonly ImmutableArray<ScopePlanIssue>.Builder _errors = ImmutableArray.CreateBuilder<ScopePlanIssue>();
-    private readonly HashSet<Type> _visited = [];
-    private readonly Queue<Type> _handlers = [];
+    private readonly List<Type> _handlers = [];
 
-    public ImmutableArray<ScopePlanIssue> Find(IEnumerable<ExternalConsumer> consumers)
+    public ImmutableArray<ScopePlanIssue> Find(IEnumerable<ExternalConsumer> consumers, IEnumerable<RootPlan> roots)
     {
         foreach (var consumer in consumers)
         {
@@ -22,12 +24,12 @@ internal sealed class PlanErrorSearch(ScopePlanGraph graph)
         foreach (var service in graph.RegisteredServices())
         {
             var closure = graph.GetNode(service).Closure;
-            EnqueueForks(closure);
+            _handlers.AddRange(closure.Forks);
         }
-        while (_handlers.TryDequeue(out var handler))
+        _handlers.AddRange(roots.Select(r => r.Handler));
+        foreach (var plan in graph.PlansReachableFrom(_handlers))
         {
-            var plan = graph.GetPlan(handler);
-            CheckClosure(plan.Closure);
+            AddErrors(plan.Closure);
         }
         return _errors.ToImmutable();
     }
@@ -43,7 +45,8 @@ internal sealed class PlanErrorSearch(ScopePlanGraph graph)
             {
                 AddError(new(ScopePlanIssueKind.MissingRegistration, subject, [node]));
             }
-            CheckClosure(info.Closure);
+            AddErrors(info.Closure);
+            _handlers.AddRange(info.Closure.Forks);
             foreach (var value in ScopeValuesIn(info.Closure))
             {
                 AddError(new(ScopePlanIssueKind.OutsidePlannedScope, subject, [value]));
@@ -57,20 +60,11 @@ internal sealed class PlanErrorSearch(ScopePlanGraph graph)
         return closure.Seeds.Concat(initialized);
     }
 
-    private void CheckClosure(ScopeClosure closure)
+    private void AddErrors(ScopeClosure closure)
     {
         foreach (var error in closure.Issues.Where(static i => i.IsError))
         {
             AddError(error);
-        }
-        EnqueueForks(closure);
-    }
-
-    private void EnqueueForks(ScopeClosure closure)
-    {
-        foreach (var handler in closure.Forks.Where(_visited.Add))
-        {
-            _handlers.Enqueue(handler);
         }
     }
 

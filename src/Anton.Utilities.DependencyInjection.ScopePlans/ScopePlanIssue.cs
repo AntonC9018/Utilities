@@ -31,7 +31,10 @@ public enum ScopePlanIssueKind
 /// fail at run time.
 /// </summary>
 /// <param name="Subject">The node that has the problem, usually the consumer.</param>
-/// <param name="Related">The dependency involved, or the cycle path.</param>
+/// <param name="Related">
+/// The dependency involved, or the cycle path. Empty when the subject itself is the problem, such as a
+/// handler that a lambda registration builds.
+/// </param>
 public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, ImmutableArray<ScopeNode> Related)
 {
     public bool IsError
@@ -87,6 +90,10 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
                 $"{Subject} cannot be created: its type arguments break a constraint of the registered open generic",
             ScopePlanIssueKind.OutsidePlannedScope =>
                 $"{Subject} needs {Related[0]}, which only handlers opened in a planned scope can take",
+            ScopePlanIssueKind.ServiceLocator when Related.IsEmpty =>
+                $"{Subject} is opened as a handler: what it resolves is invisible to the plan",
+            ScopePlanIssueKind.LambdaRegistration when Related.IsEmpty =>
+                $"{Subject} is built by a lambda registration: what it needs is invisible to the plan",
             ScopePlanIssueKind.ServiceLocator =>
                 $"{Subject} injects {Related[0]}: what it resolves is invisible to the plan",
             ScopePlanIssueKind.LambdaRegistration =>

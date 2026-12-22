@@ -250,12 +250,25 @@ public static class ScopePlanServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Makes <see cref="FindPlanErrors"/> check the plan of <typeparamref name="THandler"/>, for a
+    /// handler opened with <c>OpenScopeAsync</c>, which nothing in the services shows. It registers
+    /// no service, and opening works without it. Repeated calls are harmless.
+    /// </summary>
+    public static IServiceCollection AddRootPlan<THandler>(this IServiceCollection services)
+        where THandler : notnull
+    {
+        return services.AddSingleton(new RootPlan(typeof(THandler)));
+    }
+
+    /// <summary>
     /// Finds what would stop a planned scope from opening, without creating anything; for a test that
-    /// asserts it is empty. Checks the plan of every handler that a registered service, an external
-    /// consumer or another such handler can open forks for, and the dependencies of external consumers.
+    /// asserts it is empty. Checks the dependencies of external consumers, and the plan of every
+    /// handler that is listed with <see cref="AddRootPlan"/>, or that a registered service, an
+    /// external consumer or another checked handler can open forks for.
     /// </summary>
     /// <remarks>
-    /// Seeds that nobody supplies, and fork factories behind an opaque dependency, are not found.
+    /// Handlers opened with <c>OpenScopeAsync</c> but not listed are not checked. Seeds that nobody
+    /// supplies, and fork factories behind an opaque dependency, are not found.
     /// Whether registered services can be created, singletons included, is left to
     /// <see cref="ServiceProviderOptions.ValidateOnBuild"/>.
     /// </remarks>
@@ -267,7 +280,7 @@ public static class ScopePlanServiceCollectionExtensions
             services.InstancesOf<ScopeValueRegistration>(),
             services.InstancesOf<HiddenNeed>());
         var search = new PlanErrorSearch(graph);
-        return search.Find(services.InstancesOf<ExternalConsumer>());
+        return search.Find(services.InstancesOf<ExternalConsumer>(), services.InstancesOf<RootPlan>());
     }
 
     /// <summary>Whether <paramref name="type"/> is an unkeyed seed, possibly replaced by a fixed value.</summary>

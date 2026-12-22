@@ -184,6 +184,34 @@ public sealed class RootScopeTests
         Assert.Equal(expected: subjects, actual: errors.Select(e => e.Subject));
     }
 
+    [Fact]
+    public void FindPlanErrorsChecksRootPlansAndWhatTheyFork()
+    {
+        var services = CreateServices();
+
+        services.AddRootPlan<OuterHandler>();
+        services.AddRootPlan<OuterHandler>();
+
+        var error = Assert.Single(services.FindPlanErrors());
+        Assert.Equal(expected: ScopeNode.Unkeyed(typeof(BrokenHandler)), actual: error.Subject);
+    }
+
+    [Fact]
+    public async Task HandlerBuiltByALambdaIsAWarningAndStillOpens()
+    {
+        var services = CreateServices();
+        await using var root = services.Build();
+
+        var plan = root.PlanOf<LambdaPlanner>();
+        await using var scope = await root.OpenScopeAsync<LambdaPlanner>(SupplySource, None);
+
+        var warning = Assert.Single(plan.Warnings);
+        Assert.Equal(expected: ScopePlanIssueKind.LambdaRegistration, actual: warning.Kind);
+        Assert.Equal(expected: ScopeNode.Unkeyed(typeof(LambdaPlanner)), actual: warning.Subject);
+        Assert.StartsWith(expectedStartString: "LambdaPlanner is built by a lambda", actualString: warning.ToString());
+        Assert.NotNull(scope.Handler.Query);
+    }
+
     private sealed class External;
 
     /// <summary>Not registered, and forks a handler that cannot be created.</summary>

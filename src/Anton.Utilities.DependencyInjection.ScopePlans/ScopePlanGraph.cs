@@ -100,6 +100,29 @@ public sealed class ScopePlanGraph
         }
     }
 
+    /// <summary>
+    /// The plans of <paramref name="handlers"/> and of every handler that can be opened from them
+    /// through fork factories, each once.
+    /// </summary>
+    public IEnumerable<ScopePlan> PlansReachableFrom(IEnumerable<Type> handlers)
+    {
+        var queue = new Queue<Type>(handlers);
+        var visited = new HashSet<Type>();
+        while (queue.TryDequeue(out var handler))
+        {
+            if (!visited.Add(handler))
+            {
+                continue;
+            }
+            var plan = GetPlan(handler);
+            foreach (var fork in plan.Closure.Forks)
+            {
+                queue.Enqueue(fork);
+            }
+            yield return plan;
+        }
+    }
+
     public ScopeNodeInfo GetNode(ScopeNode node)
     {
         lock (_lock)
@@ -158,7 +181,7 @@ public sealed class ScopePlanGraph
                 {
                     Connect(root, description);
                 }
-                return graph._nodes[root].Closure;
+                return ReportOpaqueRoot(graph._nodes[root]);
             }
             var creation = CreationOf(root.Type, _constructors.ReadActivated(root.Type));
             var activated = new NodeDescription(ScopeNodeKind.Service, creation.Inputs, creation.Problems);
@@ -168,6 +191,18 @@ public sealed class ScopePlanGraph
             }
             var builder = new ScopeClosureBuilder();
             AddExpansion(root, activated, builder, members: []);
+            return builder.Build();
+        }
+
+        /// <summary>Consumers report their opaque inputs, and a root has none to do it.</summary>
+        private static ScopeClosure ReportOpaqueRoot(ScopeNodeInfo root)
+        {
+            var builder = new ScopeClosureBuilder();
+            builder.AddInput(root.Closure);
+            if (ProblemOfNeeding(root.Kind) is { } kind)
+            {
+                builder.AddIssue(new(kind, root.Node, Related: []));
+            }
             return builder.Build();
         }
 
@@ -408,17 +443,21 @@ public sealed class ScopePlanGraph
         private void ReportInput(ScopeNode consumer, ScopeNode input, ScopeClosureBuilder builder)
         {
             var info = graph._nodes[input];
-            var kind = info.Kind switch
+            if (ProblemOfNeeding(info.Kind) is { } kind)
+            {
+                builder.AddIssue(new(kind, consumer, [input]));
+            }
+        }
+
+        private static ScopePlanIssueKind? ProblemOfNeeding(ScopeNodeKind kind)
+        {
+            return kind switch
             {
                 ScopeNodeKind.Missing => ScopePlanIssueKind.MissingRegistration,
                 ScopeNodeKind.ServiceLocator => ScopePlanIssueKind.ServiceLocator,
                 ScopeNodeKind.Lambda => ScopePlanIssueKind.LambdaRegistration,
-                _ => (ScopePlanIssueKind?) null,
+                _ => null,
             };
-            if (kind is { } issueKind)
-            {
-                builder.AddIssue(new(issueKind, consumer, [input]));
-            }
         }
 
         private static void AddOwn(ScopeNode node, NodeDescription description, ScopeClosureBuilder builder)
