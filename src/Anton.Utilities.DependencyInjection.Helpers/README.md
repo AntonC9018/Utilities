@@ -11,6 +11,7 @@ services.Register<ScheduleStore>(ServiceLifetime.Scoped)
 ```
 
 `ScheduleStore`, `IScheduleReader` and `IScheduleWriter` resolve to the same instance in a scope.
+With `ServiceLifetime.Transient`, each resolution makes a new one.
 
 ## Every closed form of a generic service
 
@@ -23,7 +24,8 @@ bool registered = services.RegisterImplementationsOfGenericService<LessonHandler
 
 Registers `IHandler<LessonAdded>` and `IHandler<LessonRemoved>`, sharing one instance.
 It returns `false` when the class implements no form of the service;
-`RegisterRequiredImplementationsOfGenericService` throws instead.
+`RegisterRequiredImplementationsOfGenericService` throws instead,
+naming the marker interface you pass, the one that led to the class.
 
 ## Forwarding
 

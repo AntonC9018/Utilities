@@ -7,8 +7,10 @@ public static class ServiceRegistrationHelper
 {
     /// <summary>
     /// Registers the class as every closed form of <paramref name="unboundServiceType"/> it
-    /// implements; several forms share one instance, through a <see cref="ForwardingDescriptor"/> each.
+    /// implements; several forms share one instance, through a <see cref="ForwardingDescriptor"/> each,
+    /// unless they are transient.
     /// </summary>
+    /// <param name="unboundServiceType">An open generic type, such as <c>typeof(IHandler&lt;&gt;)</c>.</param>
     /// <returns>Whether it implements any.</returns>
     public static bool RegisterImplementationsOfGenericService<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
@@ -18,6 +20,11 @@ public static class ServiceRegistrationHelper
         ServiceLifetime lifetime)
         where TImplementation : notnull
     {
+        ArgumentNullException.ThrowIfNull(unboundServiceType);
+        if (!unboundServiceType.IsGenericTypeDefinition)
+        {
+            throw new ServiceNotOpenGenericException(unboundServiceType);
+        }
         var implementationType = typeof(TImplementation);
         using var implementedServices = implementationType
             .GetImplementationsOfGenericType(unboundServiceType)
@@ -67,6 +74,14 @@ public static class ServiceRegistrationHelper
         return true;
     }
 
+    /// <summary>
+    /// Like <see cref="RegisterImplementationsOfGenericService"/>, but throws when the class implements no
+    /// form of the service.
+    /// </summary>
+    /// <param name="markerServiceType">
+    /// The non-generic interface that led to the class, which only classes implementing
+    /// <paramref name="unboundServiceType"/> should have; named in the exception.
+    /// </param>
     public static IServiceCollection RegisterRequiredImplementationsOfGenericService<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
     T>(
@@ -118,7 +133,7 @@ public static class ServiceRegistrationHelper
 
     /// <summary>
     /// Registers <typeparamref name="TService"/> as the same instance, through a
-    /// <see cref="ForwardingDescriptor"/>.
+    /// <see cref="ForwardingDescriptor"/>. A transient class gets a new instance each time.
     /// </summary>
     public static ImplContext<TImpl> AsService<TImpl, TService>(
         this ImplContext<TImpl> builder,
@@ -142,7 +157,7 @@ public static class ServiceType
     public static ServiceType<T> Create<T>() => new();
 }
 
-public readonly struct ImplContext<TImpl>
+public sealed class ImplContext<TImpl>
     where TImpl : class
 {
     internal readonly IServiceCollection _services;

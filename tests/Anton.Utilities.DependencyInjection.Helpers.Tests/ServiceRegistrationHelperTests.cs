@@ -47,6 +47,21 @@ public sealed class ServiceRegistrationHelperTests
         Assert.Same(expected: reader, actual: provider.GetRequiredService<IReader<string>>());
     }
 
+    [Fact]
+    public void GenericServiceMustBeOpen()
+    {
+        var services = new ServiceCollection();
+
+        Assert.Throws<ServiceNotOpenGenericException>(Register);
+
+        void Register()
+        {
+            services.RegisterImplementationsOfGenericService<TextAndNumberReader>(
+                unboundServiceType: typeof(IReader<string>),
+                lifetime: ServiceLifetime.Scoped);
+        }
+    }
+
     private interface IReader<T>;
 
     private sealed class TextAndNumberReader : IReader<string>, IReader<int>;

@@ -32,9 +32,9 @@ WRAPPERS_PACKAGE_ID = "Anton.Utilities.Wrappers"
 EXPECTED_DEPENDENCIES = {
     "Anton.Utilities": frozenset(),
     "Anton.Utilities.Parsing": frozenset({"Anton.Utilities"}),
-    "Anton.Utilities.DependencyInjection.Helpers": frozenset({"Microsoft.Extensions.DependencyInjection"}),
-    "Anton.Utilities.DependencyInjection.ScopePlans": frozenset({"Anton.Utilities.DependencyInjection.Helpers", "Microsoft.Extensions.DependencyInjection"}),
-    "Anton.Utilities.DependencyInjection.CommandDotNet": frozenset({"Anton.Utilities.DependencyInjection.ScopePlans", "CommandDotNet"}),
+    "Anton.Utilities.DependencyInjection.Helpers": frozenset({"Microsoft.Extensions.DependencyInjection.Abstractions"}),
+    "Anton.Utilities.DependencyInjection.ScopePlans": frozenset({"Anton.Utilities.DependencyInjection.Helpers", "Microsoft.Extensions.DependencyInjection.Abstractions"}),
+    "Anton.Utilities.DependencyInjection.CommandDotNet": frozenset({"Anton.Utilities.DependencyInjection.ScopePlans", "CommandDotNet", "Microsoft.Extensions.DependencyInjection"}),
     "Anton.Utilities.RichText": frozenset({"Anton.Utilities"}),
     "Anton.Utilities.RichText.Html": frozenset({"Anton.Utilities.RichText"}),
     "Anton.Utilities.RichText.Html.Moodle": frozenset({"Anton.Utilities.RichText.Html"}),

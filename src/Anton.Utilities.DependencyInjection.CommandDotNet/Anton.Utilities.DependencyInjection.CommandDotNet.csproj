@@ -12,6 +12,7 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="CommandDotNet" Version="$(CommandDotNetVersion)" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(MicrosoftExtensionsDependencyInjectionVersion)" />
     <ProjectReference Include="../Anton.Utilities.DependencyInjection.ScopePlans/Anton.Utilities.DependencyInjection.ScopePlans.csproj" />
   </ItemGroup>
 </Project>

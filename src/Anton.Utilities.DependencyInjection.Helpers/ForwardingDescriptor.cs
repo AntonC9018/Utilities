@@ -7,6 +7,7 @@ namespace Anton.Utilities.DependencyInjection.Helpers;
 /// lambda, tools that inspect the service collection can see where it leads.
 /// </summary>
 /// <remarks>
+/// With a transient lifetime every resolution makes a new instance, so nothing is shared.
 /// The container disposes what each registration returned, so it disposes a shared instance once for
 /// every service it was resolved as. Make <see cref="IDisposable.Dispose"/> safe to repeat.
 /// </remarks>
@@ -18,6 +19,7 @@ public sealed class ForwardingDescriptor : ServiceDescriptor
     public ForwardingDescriptor(Type service, Type target, ServiceLifetime lifetime)
         : base(service, sp => sp.GetRequiredService(target), lifetime)
     {
+        ArgumentNullException.ThrowIfNull(target);
         if (service == target || !service.IsAssignableFrom(target))
         {
             throw new InvalidForwardingException(service: service, target: target);

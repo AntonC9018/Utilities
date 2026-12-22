@@ -22,9 +22,10 @@ public static class TypeReflectionHelper
                 && t.GetGenericTypeDefinition() == genericInterface);
     }
 
+    /// <summary>Also finds base classes, unlike <see cref="GetImplementationsOfGenericInterface"/>.</summary>
     public static IEnumerable<Type> GetImplementationsOfGenericType(
         this Type implementingType,
-        Type genericInterface)
+        Type genericType)
     {
         IEnumerable<Type> BaseTypes()
         {
@@ -40,7 +41,7 @@ public static class TypeReflectionHelper
             .GetInterfaces()
             .Concat(BaseTypes())
             .Where(t => t.IsGenericType
-                && t.GetGenericTypeDefinition() == genericInterface);
+                && t.GetGenericTypeDefinition() == genericType);
     }
 
     public static IEnumerable<Type[]> GetTypeArgumentsOfImplementationsOfGenericInterface(

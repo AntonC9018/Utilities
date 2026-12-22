@@ -7,6 +7,12 @@ public sealed class InvalidMarkerServiceInheritanceException(Type markerServiceT
     public Type UnboundServiceType { get; } = unboundServiceType;
 }
 
+public sealed class ServiceNotOpenGenericException(Type service)
+    : InvalidOperationException($"{service} is not an open generic type, such as typeof(IHandler<>)")
+{
+    public Type Service { get; } = service;
+}
+
 public sealed class InvalidForwardingException(Type service, Type target)
     : InvalidOperationException($"{service.Name} cannot forward to {target.Name}: the target must be another type assignable to it")
 {

@@ -22,6 +22,7 @@ PRERELEASE_PACKAGES = frozenset({
 })
 EXTERNAL_DEPENDENCY_VERSIONS = {
     "Microsoft.Extensions.DependencyInjection": "10.0.1",
+    "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.1",
     "CommandDotNet": "8.1.1",
 }
 
