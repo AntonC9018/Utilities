@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Anton.Utilities.DependencyInjection.ScopePlans;
 
-public enum ScopeNodeKind
+internal enum ScopeNodeKind
 {
     Seed,
     Derived,
@@ -24,13 +24,13 @@ public enum ScopeNodeKind
     Missing,
 }
 
-public sealed record ScopeNodeInfo(ScopeNode Node, ScopeNodeKind Kind, ImmutableArray<ScopeNode> Inputs, ScopeClosure Closure);
+internal sealed record ScopeNodeInfo(ScopeNode Node, ScopeNodeKind Kind, ImmutableArray<ScopeNode> Inputs, ScopeClosure Closure);
 
 /// <summary>
 /// One node per (type, key) with a memoized closure, so plans of different workflows share common
 /// subgraphs. Assumes scope validation: singletons never depend on scoped services.
 /// </summary>
-public sealed class ScopePlanGraph
+internal sealed class ScopePlanGraph
 {
     private readonly ServiceIndex _index;
     private readonly HashSet<Type> _hiddenNeedOwners;
@@ -43,7 +43,7 @@ public sealed class ScopePlanGraph
     /// registration was removed or replaced by ordinary collection edits is planned as whatever
     /// now provides it.
     /// </summary>
-    internal ScopePlanGraph(
+    public ScopePlanGraph(
         IServiceCollection services,
         IEnumerable<ScopeValueRegistration> values,
         IEnumerable<HiddenNeed> hiddenNeeds)
@@ -106,9 +106,9 @@ public sealed class ScopePlanGraph
         return false;
     }
 
-    internal ScopeValueCatalog Values { get; }
+    public ScopeValueCatalog Values { get; }
 
-    internal IEnumerable<ScopeNode> RegisteredServices()
+    public IEnumerable<ScopeNode> RegisteredServices()
     {
         return _index.ClosedServices();
     }

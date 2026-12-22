@@ -16,7 +16,7 @@ public static class ScopePlanServiceCollectionExtensions
             services,
             sp.GetServices<ScopeValueRegistration>(),
             sp.GetServices<HiddenNeed>()));
-        services.TryAddSingleton(typeof(ScopePlan<>));
+        services.TryAddSingleton(service: typeof(ScopePlan<>), implementationType: typeof(ContainerScopePlan<>));
         services.TryAddScoped(service: typeof(ScopeForkFactory<>), implementationType: typeof(ContainerScopeForkFactory<>));
         services.TryAddScoped<ScopeState>();
         services.TryAddScoped(static sp => sp.GetRequiredService<ScopeState>().Resources);

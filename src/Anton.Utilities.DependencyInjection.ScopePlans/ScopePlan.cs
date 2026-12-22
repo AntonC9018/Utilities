@@ -4,6 +4,7 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 
 public sealed record ScopePlanStep(Type Value, Type Initializer);
 
+/// <summary>What a handler needs from its scope, worked out from constructors without creating anything.</summary>
 public sealed class ScopePlan
 {
     internal ScopePlan(Type root, ScopeClosure closure, ScopeValueCatalog values)
@@ -15,8 +16,9 @@ public sealed class ScopePlan
         Warnings = [.. closure.Issues.Where(static i => !i.IsError)];
     }
 
+    internal ScopeClosure Closure { get; }
+
     public Type Root { get; }
-    public ScopeClosure Closure { get; }
     public ImmutableArray<ScopeNode> Seeds => Closure.Seeds;
 
     /// <summary>Initializers in run order: dependencies first, then constructor order.</summary>
@@ -32,9 +34,23 @@ public sealed class ScopePlan
     }
 }
 
-public sealed class ScopePlan<THandler>(ScopePlanGraph graph)
+/// <summary>
+/// The plan of one handler, resolved from the container. Tests should normally use
+/// <see cref="ScopePlanServiceCollectionExtensions.FindPlanErrors"/>, which needs no container.
+/// </summary>
+public abstract class ScopePlan<THandler>
+{
+    private protected ScopePlan()
+    {
+    }
+
+    public abstract ScopePlan Plan { get; }
+}
+
+/// <summary>Created by the container, which needs a public constructor; the base keeps its parameters internal.</summary>
+internal sealed class ContainerScopePlan<THandler>(ScopePlanGraph graph) : ScopePlan<THandler>
 {
     private ScopePlan? _plan;
 
-    public ScopePlan Plan => _plan ??= graph.GetPlan(typeof(THandler));
+    public override ScopePlan Plan => _plan ??= graph.GetPlan(typeof(THandler));
 }

@@ -214,8 +214,8 @@ if (provider.GetRequiredService<IDemoService>() is null)
     throw new InvalidOperationException("DI registration check failed.");
 }
 
-var graph = provider.GetRequiredService<ScopePlanGraph>();
-if (graph is null)
+var plan = provider.GetRequiredService<ScopePlan<DemoService>>().Plan;
+if (plan.Errors.Length > 0)
 {
     throw new InvalidOperationException("ScopePlan check failed.");
 }

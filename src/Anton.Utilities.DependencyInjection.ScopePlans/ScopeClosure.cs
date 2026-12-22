@@ -6,11 +6,11 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 /// Nodes share closures: a node that adds nothing to its first contributing input reuses that
 /// input's instance.
 /// </summary>
-public sealed class ScopeClosure
+internal sealed class ScopeClosure
 {
     public static readonly ScopeClosure Empty = new(seeds: [], initializedValues: [], forks: [], issues: [], isOpaque: false);
 
-    internal ScopeClosure(
+    public ScopeClosure(
         ImmutableArray<ScopeNode> seeds,
         ImmutableArray<Type> initializedValues,
         ImmutableArray<Type> forks,
@@ -37,7 +37,7 @@ public sealed class ScopeClosure
     /// <summary>Something below this node is invisible to the plan.</summary>
     public bool IsOpaque { get; }
 
-    internal int Size => Seeds.Length + InitializedValues.Length + Forks.Length + Issues.Length;
+    public int Size => Seeds.Length + InitializedValues.Length + Forks.Length + Issues.Length;
 }
 
 internal sealed class ScopeClosureBuilder
