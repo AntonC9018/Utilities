@@ -14,7 +14,7 @@ internal sealed class PlannedScopeOpener<THandler>(
     where THandler : notnull
 {
     public async ValueTask<PlannedScope<THandler>> OpenAsync(
-        Action<ScopeInputs>? supply,
+        Action<ScopeInputs>? inputs,
         CancellationToken cancellationToken)
     {
         var scope = CreateScope();
@@ -22,7 +22,7 @@ internal sealed class PlannedScopeOpener<THandler>(
         try
         {
             var parentValues = parent?.Values ?? ImmutableDictionary<ScopeNode, object>.Empty;
-            var seeds = CheckSeeds(supply, parentValues);
+            var seeds = CheckSeeds(inputs, parentValues);
             await FillAsync(scope, seeds, parentValues, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var handler = scope.GetOrActivate<THandler>();
@@ -55,7 +55,7 @@ internal sealed class PlannedScopeOpener<THandler>(
 
     /// <summary>Returns the supplied seeds, after checking them together with the inherited ones.</summary>
     private Dictionary<ScopeNode, object> CheckSeeds(
-        Action<ScopeInputs>? supply,
+        Action<ScopeInputs>? inputs,
         ImmutableDictionary<ScopeNode, object> parentValues)
     {
         var scopePlan = plan.Plan;
@@ -63,10 +63,10 @@ internal sealed class PlannedScopeOpener<THandler>(
         {
             throw new ScopePlanErrorsException(scopePlan.Root, scopePlan.Errors);
         }
-        var inputs = new ScopeInputs();
-        parent?.SharedInputs?.Invoke(inputs);
-        supply?.Invoke(inputs);
-        var seeds = inputs.Seeds
+        var supplied = new ScopeInputs();
+        parent?.SharedInputs?.Invoke(supplied);
+        inputs?.Invoke(supplied);
+        var seeds = supplied.Seeds
             .Where(s => !graph.Values.IsFixedSeed(s.Key))
             .ToDictionary();
         ImmutableArray<ScopeNode> unregistered = [.. seeds.Keys.Where(n => !graph.Values.IsSeed(n))];

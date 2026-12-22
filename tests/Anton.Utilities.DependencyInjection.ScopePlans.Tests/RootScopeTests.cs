@@ -30,7 +30,7 @@ public sealed class RootScopeTests
         await using var root = CreateServices().Build();
 
         await Assert.ThrowsAsync<MissingSeedsException>(
-            async () => await root.OpenScopeAsync<GradeImportHandler>(inputs: null, None));
+            async () => await root.OpenScopeAsync<GradeImportHandler>(None));
     }
 
     [Fact]
@@ -41,9 +41,9 @@ public sealed class RootScopeTests
         await using var invocation = await InvocationScope.OpenAsync(root, Supply);
         var forks = invocation.Services.Forks<QueryForkingHandler>();
 
-        await using var shared = await forks.OpenAsync(supply: null, None);
+        await using var shared = await forks.OpenAsync(None);
         await using var byHand = await forks.OpenAsync(s => s.Add(new SourceArgs("by hand")), None);
-        await using var grandchild = await byHand.Handler.Queries.OpenAsync(supply: null, None);
+        await using var grandchild = await byHand.Handler.Queries.OpenAsync(None);
 
         Assert.Equal(expected: "shared", actual: shared.Handler.Schedule.DataDir);
         Assert.Equal(expected: "by hand", actual: byHand.Handler.Schedule.DataDir);
@@ -72,7 +72,7 @@ public sealed class RootScopeTests
 
         async Task<LoadedSchedule> OpenAndRead()
         {
-            await using var fork = await parent.Handler.Queries.OpenAsync(supply: null, None);
+            await using var fork = await parent.Handler.Queries.OpenAsync(None);
             return fork.Handler.Schedule;
         }
     }
@@ -101,7 +101,7 @@ public sealed class RootScopeTests
         await using var root = services.Build();
 
         await using var supplied = await root.OpenScopeAsync<CompareSemestersHandler>(SupplySource, None);
-        await using var notSupplied = await root.OpenScopeAsync<CompareSemestersHandler>(inputs: null, None);
+        await using var notSupplied = await root.OpenScopeAsync<CompareSemestersHandler>(None);
 
         Assert.Equal(expected: "fixed previous->fixed", actual: supplied.Handler.Describe());
         Assert.Equal(expected: "fixed previous->fixed", actual: notSupplied.Handler.Describe());
@@ -116,7 +116,7 @@ public sealed class RootScopeTests
         services.ReplaceScopeValue(schedule);
         await using var root = services.Build();
 
-        await using var scope = await root.OpenScopeAsync<QueryLessonsHandler>(inputs: null, None);
+        await using var scope = await root.OpenScopeAsync<QueryLessonsHandler>(None);
 
         Assert.Same(expected: schedule, actual: scope.Handler.Schedule);
         var log = root.GetRequiredService<LoadLog>();
@@ -135,7 +135,7 @@ public sealed class RootScopeTests
         await using var root = CreateServices().Build();
 
         await Assert.ThrowsAsync<MissingSeedsException>(
-            async () => await root.OpenScopeAsync<AllSchedules>(inputs: null, None));
+            async () => await root.OpenScopeAsync<AllSchedules>(None));
         await using var scope = await root.OpenScopeAsync<AllSchedules>(SupplySource, None);
 
         Assert.Single(scope.Handler.Schedules);

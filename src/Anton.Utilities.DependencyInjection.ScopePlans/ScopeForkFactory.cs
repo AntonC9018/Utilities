@@ -20,12 +20,27 @@ public abstract class ScopeForkFactory<THandler>
 
     public abstract ScopePlan Plan { get; }
 
+    /// <inheritdoc cref="OpenAsync(Action{ScopeInputs}, CancellationToken)"/>
+    public ValueTask<PlannedScope<THandler>> OpenAsync(CancellationToken cancellationToken)
+    {
+        return OpenForkAsync(inputs: null, cancellationToken);
+    }
+
     /// <summary>
-    /// The fork is registered with its parent first, so a parent that starts ending meanwhile
-    /// waits for it to settle. The plan and the seeds are checked before any initializer runs.
+    /// Opens a fork, which whoever opens it disposes. It is registered with its parent first, so a
+    /// parent that starts ending meanwhile waits for it to settle. The plan and the seeds are checked
+    /// before any initializer runs.
     /// </summary>
-    public abstract ValueTask<PlannedScope<THandler>> OpenAsync(
-        Action<ScopeInputs>? supply,
+    /// <param name="inputs">Supplies the seeds that the fork does not inherit, or that it replaces.</param>
+    public ValueTask<PlannedScope<THandler>> OpenAsync(
+        Action<ScopeInputs> inputs,
+        CancellationToken cancellationToken)
+    {
+        return OpenForkAsync(inputs, cancellationToken);
+    }
+
+    private protected abstract ValueTask<PlannedScope<THandler>> OpenForkAsync(
+        Action<ScopeInputs>? inputs,
         CancellationToken cancellationToken);
 }
 
@@ -42,10 +57,10 @@ internal sealed class ContainerScopeForkFactory<THandler>(
 
     public override ScopePlan Plan => plan.Plan;
 
-    public override ValueTask<PlannedScope<THandler>> OpenAsync(
-        Action<ScopeInputs>? supply,
+    private protected override ValueTask<PlannedScope<THandler>> OpenForkAsync(
+        Action<ScopeInputs>? inputs,
         CancellationToken cancellationToken)
     {
-        return _opener.OpenAsync(supply, cancellationToken);
+        return _opener.OpenAsync(inputs, cancellationToken);
     }
 }

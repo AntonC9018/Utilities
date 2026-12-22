@@ -118,13 +118,13 @@ public sealed class QueryCommands(
     public Task Run(SourceArguments source)
     {
         _ = source;
-        return QueryAsync(supply: null);
+        return QueryAsync(static _ => { });
     }
 
     public Task Nested(WrappingArguments arguments)
     {
         _ = arguments;
-        return QueryAsync(supply: null);
+        return QueryAsync(static _ => { });
     }
 
     public Task ByHand(SourceArguments source)
@@ -135,7 +135,7 @@ public sealed class QueryCommands(
 
     public Task WithoutArguments()
     {
-        return QueryAsync(supply: null);
+        return QueryAsync(static _ => { });
     }
 
     public async Task ReportBadArguments(SourceArguments source)
@@ -143,7 +143,7 @@ public sealed class QueryCommands(
         _ = source;
         try
         {
-            await QueryAsync(supply: null);
+            await QueryAsync(static _ => { });
         }
         catch (ConversionFailedException)
         {
@@ -167,9 +167,9 @@ public sealed class QueryCommands(
         _log.Add($"service {id}");
     }
 
-    private async Task QueryAsync(Action<ScopeInputs>? supply)
+    private async Task QueryAsync(Action<ScopeInputs> inputs)
     {
-        await using var scope = await handlers.OpenAsync(supply, cancellation);
+        await using var scope = await handlers.OpenAsync(inputs, cancellation);
         _log.Add(scope.Handler.Directory);
     }
 }

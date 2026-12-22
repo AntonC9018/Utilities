@@ -280,7 +280,7 @@ public sealed class ScopePlanTests
         await using var root = services.Build();
         await using var invocation = root.CreateAsyncScope();
 
-        await using var scope = await invocation.ServiceProvider.OpenAsync<QueryLessonsHandler>(supply: null);
+        await using var scope = await invocation.ServiceProvider.OpenAsync<QueryLessonsHandler>();
 
         Assert.Equal(expected: "fake", actual: scope.Handler.Schedule.DataDir);
     }
@@ -513,7 +513,7 @@ public sealed class ScopePlanTests
         await using var root = services.Build();
         await using var invocation = root.CreateAsyncScope();
 
-        await using var scope = await invocation.ServiceProvider.OpenAsync<ShowSettingsHandler>(supply: null);
+        await using var scope = await invocation.ServiceProvider.OpenAsync<ShowSettingsHandler>();
 
         Assert.Equal(expected: "initialized", actual: scope.Handler.Settings.Teacher);
     }
@@ -541,7 +541,7 @@ public sealed class ScopePlanTests
         await using var root = services.Build();
         await using var invocation = root.CreateAsyncScope();
 
-        await using var scope = await invocation.ServiceProvider.OpenAsync<ShowSettingsHandler>(supply: null);
+        await using var scope = await invocation.ServiceProvider.OpenAsync<ShowSettingsHandler>();
 
         Assert.Equal(expected: "fixed", actual: scope.Handler.Settings.Teacher);
     }
@@ -557,7 +557,7 @@ public sealed class ScopePlanTests
         await using var root = services.Build();
         await using var invocation = root.CreateAsyncScope();
 
-        await using var scope = await invocation.ServiceProvider.OpenAsync<ShowSettingsHandler>(supply: null);
+        await using var scope = await invocation.ServiceProvider.OpenAsync<ShowSettingsHandler>();
 
         Assert.Equal(expected: "fixed", actual: scope.Handler.Settings.Teacher);
         Assert.Empty(root.PlanOf<ShowSettingsHandler>().Seeds);
@@ -600,7 +600,7 @@ public sealed class ScopePlanTests
         await using var root = services.Build();
         await using var invocation = root.CreateAsyncScope();
 
-        await using var scope = await invocation.ServiceProvider.OpenAsync<QueryLessonsHandler>(supply: null);
+        await using var scope = await invocation.ServiceProvider.OpenAsync<QueryLessonsHandler>();
 
         Assert.Empty(root.PlanOf<QueryLessonsHandler>().Steps);
         Assert.Equal(expected: "preloaded", actual: scope.Handler.Schedule.DataDir);

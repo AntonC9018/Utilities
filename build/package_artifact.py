@@ -322,7 +322,7 @@ sealed class GreetingCommands(ScopeForkFactory<GreetingHandler> handlers, Greete
     public async Task Greet(PersonArguments person)
     {
         _ = (person, greeted);
-        await using var scope = await handlers.OpenAsync(supply: null, cancellation);
+        await using var scope = await handlers.OpenAsync(cancellation);
         LastGreeting = scope.Handler.Greeting;
     }
 }

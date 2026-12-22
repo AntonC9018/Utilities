@@ -59,7 +59,7 @@ public sealed class QueryCommands(
     public async Task Lessons(SourceArguments source)
     {
         // Loads Schedule from the directory in `source`, then creates QueryWorkflow with it.
-        await using var scope = await workflows.OpenAsync(supply: null, cancellation);
+        await using var scope = await workflows.OpenAsync(cancellation);
         scope.Handler.Run();
     }
 }

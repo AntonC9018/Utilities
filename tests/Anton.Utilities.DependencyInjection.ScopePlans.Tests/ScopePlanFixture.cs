@@ -593,13 +593,20 @@ internal static class ScopePlanFixture
         return services.GetRequiredService<ScopeForkFactory<THandler>>();
     }
 
-    public static ValueTask<PlannedScope<THandler>> OpenAsync<THandler>(
-        this IServiceProvider services,
-        Action<ScopeInputs>? supply)
+    public static ValueTask<PlannedScope<THandler>> OpenAsync<THandler>(this IServiceProvider services)
         where THandler : notnull
     {
-        var forks = services.Forks<THandler>();
-        return forks.OpenAsync(supply, CancellationToken.None);
+        return services.Forks<THandler>()
+            .OpenAsync(CancellationToken.None);
+    }
+
+    public static ValueTask<PlannedScope<THandler>> OpenAsync<THandler>(
+        this IServiceProvider services,
+        Action<ScopeInputs> inputs)
+        where THandler : notnull
+    {
+        return services.Forks<THandler>()
+            .OpenAsync(inputs, CancellationToken.None);
     }
 
     public static void SupplySource(ScopeInputs inputs)

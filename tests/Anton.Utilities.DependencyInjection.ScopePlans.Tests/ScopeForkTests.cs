@@ -40,7 +40,7 @@ public sealed class ScopeForkTests
         await using var parent = await invocation.ServiceProvider.OpenAsync<QueryForkingHandler>(SupplySource);
         var queries = parent.Handler.Queries;
         await using var other = await queries.OpenAsync(s => s.Add(new SourceArgs("data/2024-sem2")), None);
-        await using var same = await queries.OpenAsync(supply: null, None);
+        await using var same = await queries.OpenAsync(None);
 
         var expected = new LoadedSchedule(DataDir: "data/2024-sem2", Load: 2);
         Assert.Equal(expected: expected, actual: other.Handler.Schedule);
@@ -55,7 +55,7 @@ public sealed class ScopeForkTests
 
         await using var parent = await invocation.ServiceProvider.OpenAsync<LegacyReportHandler>(SupplySource);
         var children = parent.Handler.Children;
-        await using var same = await children.OpenAsync(supply: null, None);
+        await using var same = await children.OpenAsync(None);
         await using var withNewSeed = await children.OpenAsync(s => s.Add(new QuizArgs(1)), None);
         await using var withReplacedSeed = await children.OpenAsync(s => s.Add(new SourceArgs("other")), None);
 
@@ -70,7 +70,7 @@ public sealed class ScopeForkTests
         await using var root = CreateServices().Build();
         var closed = new List<string>();
 
-        await using (var scope = await root.OpenScopeAsync<ScopeResources>(inputs: null, None))
+        await using (var scope = await root.OpenScopeAsync<ScopeResources>(None))
         {
 #pragma warning disable CA2000 // The scope closes its resources.
             scope.Handler.AddDisposable(new Resource("first", closed));
@@ -119,7 +119,7 @@ public sealed class ScopeForkTests
 
         async Task Open()
         {
-            await parent.Handler.Copies.OpenAsync(supply: null, None);
+            await parent.Handler.Copies.OpenAsync(None);
         }
     }
 
@@ -181,7 +181,7 @@ public sealed class ScopeForkTests
         await using var root = CreateServices().Build();
         await using var invocation = root.CreateAsyncScope();
 
-        var scope = await invocation.ServiceProvider.OpenAsync<FailingHandler>(supply: null);
+        var scope = await invocation.ServiceProvider.OpenAsync<FailingHandler>();
         var connection = scope.Handler.Session.Connection;
         var exception = await Assert.ThrowsAsync<ScopeCleanupException>(async () => await scope.DisposeAsync());
 
@@ -196,10 +196,10 @@ public sealed class ScopeForkTests
         await using var root = CreateServices().Build();
         await using var invocation = root.CreateAsyncScope();
 
-        var parent = await invocation.ServiceProvider.OpenAsync<FailingParentHandler>(supply: null);
+        var parent = await invocation.ServiceProvider.OpenAsync<FailingParentHandler>();
         var connection = parent.Handler.Session.Connection;
-        _ = await parent.Handler.Children.OpenAsync(supply: null, None);
-        _ = await parent.Handler.Children.OpenAsync(supply: null, None);
+        _ = await parent.Handler.Children.OpenAsync(None);
+        _ = await parent.Handler.Children.OpenAsync(None);
         var exception = await Assert.ThrowsAsync<ScopeCleanupException>(async () => await parent.DisposeAsync());
 
         Type[] forks = [typeof(FailingHandler), typeof(FailingHandler)];
@@ -216,9 +216,9 @@ public sealed class ScopeForkTests
         await using var invocation = root.CreateAsyncScope();
         var gate = root.GetRequiredService<InitializerGate>();
 
-        var parent = await invocation.ServiceProvider.OpenAsync<GatedParentHandler>(supply: null);
+        var parent = await invocation.ServiceProvider.OpenAsync<GatedParentHandler>();
         var connection = parent.Handler.Session.Connection;
-        var opening = parent.Handler.Children.OpenAsync(supply: null, None).AsTask();
+        var opening = parent.Handler.Children.OpenAsync(None).AsTask();
         await gate.Entered;
         var ending = parent.DisposeAsync().AsTask();
 
@@ -261,8 +261,8 @@ public sealed class ScopeForkTests
         await using var invocation = root.CreateAsyncScope();
         var gate = root.GetRequiredService<InitializerGate>();
 
-        var parent = await invocation.ServiceProvider.OpenAsync<GatedFailingParentHandler>(supply: null);
-        var opening = parent.Handler.Children.OpenAsync(supply: null, None).AsTask();
+        var parent = await invocation.ServiceProvider.OpenAsync<GatedFailingParentHandler>();
+        var opening = parent.Handler.Children.OpenAsync(None).AsTask();
         await gate.Entered;
         var ending = parent.DisposeAsync().AsTask();
         gate.Release();
@@ -284,8 +284,8 @@ public sealed class ScopeForkTests
         // The initializer's own failure is kept even when it is the same kind of failure.
         gate.FailureOnRelease = new ParentScopeEndedException(typeof(Unregistered));
 
-        var parent = await invocation.ServiceProvider.OpenAsync<GatedParentHandler>(supply: null);
-        var opening = parent.Handler.Children.OpenAsync(supply: null, None).AsTask();
+        var parent = await invocation.ServiceProvider.OpenAsync<GatedParentHandler>();
+        var opening = parent.Handler.Children.OpenAsync(None).AsTask();
         await gate.Entered;
         var ending = parent.DisposeAsync().AsTask();
         gate.Release();
@@ -307,7 +307,7 @@ public sealed class ScopeForkTests
         using var entered = new ManualResetEventSlim();
         using var released = new ManualResetEventSlim();
 
-        var parent = await invocation.ServiceProvider.OpenAsync<GatedParentHandler>(supply: null);
+        var parent = await invocation.ServiceProvider.OpenAsync<GatedParentHandler>();
         var children = parent.Handler.Children;
         var opening = Task.Run(async () => await children.OpenAsync(BlockThenFail, None));
         entered.Wait(TimeSpan.FromSeconds(10));
@@ -336,8 +336,8 @@ public sealed class ScopeForkTests
         await using var root = CreateServices().Build();
         await using var invocation = root.CreateAsyncScope();
 
-        var parent = await invocation.ServiceProvider.OpenAsync<SlowEndingParentHandler>(supply: null);
-        var child = await parent.Handler.Children.OpenAsync(supply: null, None);
+        var parent = await invocation.ServiceProvider.OpenAsync<SlowEndingParentHandler>();
+        var child = await parent.Handler.Children.OpenAsync(None);
         var childHandler = child.Handler;
         var ownerEnding = child.DisposeAsync().AsTask();
         await childHandler.Ending.Task;
@@ -380,7 +380,7 @@ public sealed class ScopeForkTests
         await parent.DisposeAsync();
 
         var exception = await Assert.ThrowsAsync<ParentScopeEndedException>(
-            async () => await parent.Handler.Copies.OpenAsync(supply: null, None));
+            async () => await parent.Handler.Copies.OpenAsync(None));
         Assert.Equal(expected: typeof(MoodleCopyHandler), actual: exception.Fork);
     }
 
@@ -395,7 +395,7 @@ public sealed class ScopeForkTests
         await invocation.DisposeAsync();
         await root.DisposeAsync();
 
-        await Assert.ThrowsAsync<ParentScopeEndedException>(async () => await copies.OpenAsync(supply: null, None));
+        await Assert.ThrowsAsync<ParentScopeEndedException>(async () => await copies.OpenAsync(None));
     }
 
     [Fact]
@@ -423,7 +423,7 @@ public sealed class ScopeForkTests
         await using var root = CreateServices().Build();
         await using var invocation = root.CreateAsyncScope();
 
-        var scope = await invocation.ServiceProvider.OpenAsync<FailingDisposeHandler>(supply: null);
+        var scope = await invocation.ServiceProvider.OpenAsync<FailingDisposeHandler>();
         var connection = scope.Handler.Session.Connection;
         var exception = await Assert.ThrowsAsync<ScopeCleanupException>(async () => await scope.DisposeAsync());
 
@@ -437,7 +437,7 @@ public sealed class ScopeForkTests
         await using var root = CreateServices().Build();
         await using var invocation = root.CreateAsyncScope();
 
-        var parent = await invocation.ServiceProvider.OpenAsync<DisposableForkingHandler>(supply: null);
+        var parent = await invocation.ServiceProvider.OpenAsync<DisposableForkingHandler>();
         var child = await parent.Handler.Children.OpenAsync(SupplySource, None);
         var handler = child.Handler;
         await Assert.ThrowsAsync<ForkLeftOpenException>(async () => await parent.DisposeAsync());
@@ -452,7 +452,7 @@ public sealed class ScopeForkTests
         await using var root = CreateServices().Build();
         await using var invocation = root.CreateAsyncScope();
 
-        var scope = await invocation.ServiceProvider.OpenAsync<FailingActivatedHandler>(supply: null);
+        var scope = await invocation.ServiceProvider.OpenAsync<FailingActivatedHandler>();
         _ = scope.Handler;
         var exception = await Assert.ThrowsAsync<ScopeCleanupException>(async () => await scope.DisposeAsync());
 
