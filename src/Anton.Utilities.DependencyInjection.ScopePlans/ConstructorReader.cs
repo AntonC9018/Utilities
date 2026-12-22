@@ -32,13 +32,49 @@ internal sealed class ConstructorReader(Func<ScopeNode, bool> canResolve)
         {
             return Read(constructors[0], key, isAmbiguous: false);
         }
-        var chosenTypes = satisfiable[0].GetParameters()
-            .Select(p => p.ParameterType)
-            .ToHashSet();
-        bool isAmbiguous = satisfiable.Skip(1)
-            .SelectMany(c => c.GetParameters())
-            .Any(p => !chosenTypes.Contains(p.ParameterType));
-        return Read(satisfiable[0], key, isAmbiguous);
+        var choice = Read(satisfiable[0], key, isAmbiguous: IsAmbiguous(satisfiable));
+        // Microsoft DI looks at every constructor, and throws at the first such parameter.
+        if (satisfiable.Any(c => HasServiceKeyOfAnotherType(c, key)))
+        {
+            return new(choice.Inputs, ScopePlanIssueKind.ServiceKeyType);
+        }
+        return choice;
+    }
+
+    private static bool IsAmbiguous(List<ConstructorInfo> satisfiable)
+    {
+        var chosenTypes = ParameterTypes(satisfiable[0]);
+        return satisfiable.Skip(1)
+            .SelectMany(ParameterTypes)
+            .Except(chosenTypes)
+            .Any();
+    }
+
+    private static IEnumerable<Type> ParameterTypes(ConstructorInfo constructor)
+    {
+        return constructor.GetParameters()
+            .Select(p => p.ParameterType);
+    }
+
+    /// <summary>Microsoft DI passes the key only to a parameter of exactly its type, or of type object.</summary>
+    private static bool HasServiceKeyOfAnotherType(ConstructorInfo constructor, object? key)
+    {
+        // A service registered for any key gets the one it is resolved with.
+        if (key is null || key == KeyedService.AnyKey)
+        {
+            return false;
+        }
+        Type[] accepted = [typeof(object), key.GetType()];
+        var keyParameters = constructor.GetParameters()
+            .Where(p => p.IsDefined(typeof(ServiceKeyAttribute)));
+        foreach (var parameter in keyParameters)
+        {
+            if (!accepted.Contains(parameter.ParameterType))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>

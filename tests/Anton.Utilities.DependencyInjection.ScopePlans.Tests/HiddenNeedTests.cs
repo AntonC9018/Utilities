@@ -108,6 +108,31 @@ public sealed class HiddenNeedTests
             actual: error.ToString());
     }
 
+    public static TheoryData<Action<IServiceCollection>> OtherRegistrationsOfTheLocator()
+    {
+        return new()
+        {
+            static s => s.AddSeed<ILocator>(),
+            static s => s.AddSingleton<ILocator>(new Locator(null!)),
+        };
+    }
+
+    /// <summary>What the implementation overrides does not make the service the right one to name.</summary>
+    [Theory]
+    [MemberData(nameof(OtherRegistrationsOfTheLocator))]
+    public void HiddenNeedsOfAServiceAreAnErrorWhateverItsImplementationOverrides(Action<IServiceCollection> register)
+    {
+        var services = CreateServices();
+        register(services);
+        services.AddScoped<ILocator, Locator>();
+        services.AddHiddenNeeds<ILocator, LessonQuery>();
+        services.AddRootPlan<Consumer>();
+
+        var error = Assert.Single(services.FindPlanErrors());
+
+        Assert.Equal(expected: ScopePlanIssueKind.MisplacedHiddenNeeds, actual: error.Kind);
+    }
+
     private sealed class OpenLocator<T>(IServiceProvider services)
     {
         public IServiceProvider Services => services;

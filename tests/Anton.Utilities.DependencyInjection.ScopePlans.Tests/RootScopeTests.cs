@@ -252,4 +252,24 @@ public sealed class RootScopeTests
     }
 
     private interface INotRegistered;
+    [Fact]
+    public void PlanFollowsACollectionOfForkFactories()
+    {
+        var services = CreateServices();
+        services.AddRootPlan<TakesForkFactories>();
+
+        var error = Assert.Single(services.FindPlanErrors());
+
+        Assert.Equal(expected: ScopeNode.Unkeyed(typeof(BrokenWorkflow)), actual: error.Subject);
+        using var root = services.Build();
+        Assert.Empty(root.PlanOf<TakesForkFactories>().Warnings);
+    }
+
+    private sealed class TakesForkFactories(
+        IEnumerable<ScopeForkFactory<BrokenWorkflow>> workflows,
+        IEnumerable<ScopeResources> resources)
+    {
+        public IEnumerable<ScopeForkFactory<BrokenWorkflow>> Workflows => workflows;
+        public IEnumerable<ScopeResources> Resources => resources;
+    }
 }

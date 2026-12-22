@@ -14,6 +14,7 @@ public sealed class CleanupFailures
 
     public void Add(Exception failure)
     {
+        ArgumentNullException.ThrowIfNull(failure);
         _failures.Add(failure);
     }
 

@@ -81,6 +81,7 @@ public static class ScopePlanServiceCollectionExtensions
         where T : class
         where TFactory : class, IFactory<T>
     {
+        RejectSelfProduced(value: typeof(T), producer: typeof(TFactory));
         ImmutableArray<ServiceDescriptor> descriptors =
         [
             ServiceDescriptor.Transient<TFactory, TFactory>(),
@@ -106,6 +107,7 @@ public static class ScopePlanServiceCollectionExtensions
         where T : class
         where TInitializer : class, IInitializer<T>
     {
+        RejectSelfProduced(value: typeof(T), producer: typeof(TInitializer));
         ImmutableArray<ServiceDescriptor> descriptors =
         [
             ServiceDescriptor.Transient<TInitializer, TInitializer>(),
@@ -122,6 +124,15 @@ public static class ScopePlanServiceCollectionExtensions
         return services.AddScopeValue(registration);
     }
 
+    /// <summary>Both would be the same service, so resolving the producer would resolve the value instead.</summary>
+    private static void RejectSelfProduced(Type value, Type producer)
+    {
+        if (value == producer)
+        {
+            throw new SelfProducedScopeValueException(value);
+        }
+    }
+
     private static async ValueTask<object> InitializeAsync<T, TInitializer>(
         IServiceProvider services,
         CancellationToken cancellationToken)
@@ -134,13 +145,13 @@ public static class ScopePlanServiceCollectionExtensions
 
     private static IServiceCollection AddScopeValue(this IServiceCollection services, ScopeValueRegistration registration)
     {
-        if (services.FindScopeValue(registration.Node) is { } existing)
+        if (services.FindScopeValue(registration.Node) is not null)
         {
-            if (new EffectiveDescriptors(services).Provide(existing))
-            {
-                throw new DuplicateScopeValueException(registration.Node);
-            }
-            services.TakeScopeValue(registration.Node);
+            throw new DuplicateScopeValueException(registration.Node);
+        }
+        if (services.FindRecord(registration.Node) is { } overridden)
+        {
+            services.Discard(overridden);
         }
         foreach (var descriptor in registration.OwnedDescriptors)
         {
@@ -181,13 +192,18 @@ public static class ScopePlanServiceCollectionExtensions
     private static ScopeValueRegistration TakeScopeValue(this IServiceCollection services, ScopeNode node)
     {
         var registration = services.FindScopeValue(node) ?? throw new ScopeValueNotRegisteredException(node);
+        services.Discard(registration);
+        return registration;
+    }
+
+    private static void Discard(this IServiceCollection services, ScopeValueRegistration registration)
+    {
         var record = services.First(d => ReferenceEquals(objA: d.ImplementationInstance, objB: registration));
         services.Remove(record);
         foreach (var owned in registration.OwnedDescriptors)
         {
             services.Remove(owned);
         }
-        return registration;
     }
 
     /// <summary>
@@ -234,8 +250,21 @@ public static class ScopePlanServiceCollectionExtensions
         return services.AddScopeValue(registration);
     }
 
-    /// <summary>Also finds a value that ordinary edits of the collection removed or overrode.</summary>
+    /// <summary>Null also when ordinary edits of the collection removed or overrode the value.</summary>
     private static ScopeValueRegistration? FindScopeValue(this IServiceCollection services, ScopeNode node)
+    {
+        if (services.FindRecord(node) is not { } registration)
+        {
+            return null;
+        }
+        if (!new EffectiveDescriptors(services).Provide(registration))
+        {
+            return null;
+        }
+        return registration;
+    }
+
+    private static ScopeValueRegistration? FindRecord(this IServiceCollection services, ScopeNode node)
     {
         return services.InstancesOf<ScopeValueRegistration>()
             .FirstOrDefault(v => v.Node == node);
@@ -264,7 +293,13 @@ public static class ScopePlanServiceCollectionExtensions
         Type consumer,
         IEnumerable<Type> dependencies)
     {
-        return services.AddSingleton(new ExternalConsumer(consumer, [.. dependencies]));
+        ArgumentNullException.ThrowIfNull(consumer);
+        ImmutableArray<Type> types = [.. dependencies];
+        foreach (var type in types)
+        {
+            ArgumentNullException.ThrowIfNull(type, nameof(dependencies));
+        }
+        return services.AddSingleton(new ExternalConsumer(consumer, types));
     }
 
     /// <summary>
@@ -309,15 +344,7 @@ public static class ScopePlanServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(type);
         var value = services.FindScopeValue(ScopeNode.Unkeyed(type));
-        if (value is not { Kind: ScopeValueKind.Seed or ScopeValueKind.FixedSeed })
-        {
-            return false;
-        }
-        if (!new EffectiveDescriptors(services).Provide(value))
-        {
-            return false;
-        }
-        return true;
+        return value is { Kind: ScopeValueKind.Seed or ScopeValueKind.FixedSeed };
     }
 
     /// <summary>Throws when <see cref="AddScopePlans"/> was not called.</summary>

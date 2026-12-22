@@ -105,6 +105,12 @@ internal sealed class CyclePathNotFoundException(ScopeNode start)
     public ScopeNode Start { get; } = start;
 }
 
+public sealed class SelfProducedScopeValueException(Type valueType)
+    : ScopePlanException($"{valueType.Name} cannot be its own factory or initializer")
+{
+    public Type ValueType { get; } = valueType;
+}
+
 public sealed class ParentScopeEndedException(Type fork)
     : ScopePlanException($"Cannot open a fork for {fork.Name}: its parent scope has started ending")
 {

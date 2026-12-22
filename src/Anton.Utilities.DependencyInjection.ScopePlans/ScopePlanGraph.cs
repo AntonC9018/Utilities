@@ -50,22 +50,23 @@ internal sealed class ScopePlanGraph
     {
         _index = new(services);
         var effective = new EffectiveDescriptors(services);
-        ImmutableArray<ScopeValueRegistration> effectiveValues = [.. values.Where(effective.Provide)];
-        Values = new(effectiveValues, hiddenNeeds);
-        _hiddenNeedOwners = HiddenNeedOwners(services, effectiveValues);
+        ImmutableArray<ScopeValueRegistration> allValues = [.. values];
+        Values = new(allValues.Where(effective.Provide), hiddenNeeds);
+        _hiddenNeedOwners = HiddenNeedOwners(services, allValues);
     }
 
     /// <summary>
     /// The types whose own code can have hidden needs: every implementation, open generics as
-    /// registered, and every service that a lambda of the app builds.
+    /// registered, and every service that a lambda of the app builds. Not singletons, where plans stop.
     /// </summary>
+    /// <param name="values">Also those that ordinary edits of the collection overrode, whose lambdas remain.</param>
     private static HashSet<Type> HiddenNeedOwners(
         IServiceCollection services,
         ImmutableArray<ScopeValueRegistration> values)
     {
         var ownedByValues = values.SelectMany(v => v.OwnedDescriptors).ToHashSet();
         var owners = new HashSet<Type>();
-        foreach (var descriptor in services)
+        foreach (var descriptor in services.Where(d => d.Lifetime != ServiceLifetime.Singleton))
         {
             var registration = IndexedService.Of(descriptor, order: 0);
             if (registration.Implementation is { } implementation)
@@ -432,6 +433,10 @@ internal sealed class ScopePlanGraph
 
         private NodeDescription DescribeCollection(ScopeNode collection, ScopeNode element)
         {
+            if (ContainerServices.KindOf(element) == ScopeNodeKind.Infrastructure)
+            {
+                return new(ScopeNodeKind.Collection, [element], Problems: []);
+            }
             var inputs = new List<ScopeNode>();
             var problems = new List<ScopePlanIssue>();
             // A scope value is its type's last registration; its own node has its seeds and initializers.

@@ -671,4 +671,36 @@ public sealed class ScopePlanTests
     {
         Assert.Throws<ArgumentNullException>(() => use(CreateServices()));
     }
+    [Theory]
+    [MemberData(nameof(OrdinaryEditsOfASeed))]
+    public void SeedEditedLikeAnOrdinaryServiceCannotBeRemovedOrReplaced(Action<IServiceCollection> edit)
+    {
+        var services = CreateServices();
+        edit(services);
+
+        Assert.Throws<ScopeValueNotRegisteredException>(() => services.RemoveScopeValue<SourceArgs>());
+        Assert.Throws<ScopeValueNotRegisteredException>(() => services.ReplaceScopeValue(Source));
+    }
+
+    [Fact]
+    public void ValueCannotProduceItself()
+    {
+        var services = CreateServices();
+
+        Assert.Throws<SelfProducedScopeValueException>(() => services.AddDerived<ProducesItself, ProducesItself>());
+        Assert.Throws<SelfProducedScopeValueException>(() => services.AddInitialized<ProducesItself, ProducesItself>());
+    }
+
+    private sealed class ProducesItself : IFactory<ProducesItself>, IInitializer<ProducesItself>
+    {
+        public ProducesItself Create()
+        {
+            return this;
+        }
+
+        public ValueTask<ProducesItself> InitializeAsync(CancellationToken cancellationToken)
+        {
+            return ValueTask.FromResult(this);
+        }
+    }
 }

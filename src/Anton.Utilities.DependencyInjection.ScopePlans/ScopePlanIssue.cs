@@ -17,6 +17,9 @@ public enum ScopePlanIssueKind
     /// <summary>The service is registered as an open generic whose constraints its type arguments break.</summary>
     BrokenConstraint,
 
+    /// <summary>A <c>[ServiceKey]</c> parameter has another type than the key the service is resolved with.</summary>
+    ServiceKeyType,
+
     /// <summary>
     /// An external consumer needs a seed or an initialized value, which only planned scopes have.
     /// </summary>
@@ -91,6 +94,8 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
             ScopePlanIssueKind.NoConstructor => $"{Subject} cannot be created: it has no public constructor",
             ScopePlanIssueKind.BrokenConstraint =>
                 $"{Subject} cannot be created: its type arguments break a constraint of the registered open generic",
+            ScopePlanIssueKind.ServiceKeyType =>
+                $"{Subject} cannot be created: its [ServiceKey] parameter has another type than the key",
             ScopePlanIssueKind.OutsidePlannedScope =>
                 $"{Subject} needs {Related[0]}, which only handlers opened in a planned scope can take",
             ScopePlanIssueKind.MisplacedHiddenNeeds when Related.IsEmpty =>

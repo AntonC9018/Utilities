@@ -233,4 +233,43 @@ public sealed class ConstructorChoiceTests
             return new();
         }
     }
+    /// <summary>Validation when the container is built does not catch it, because the registration is for any key.</summary>
+    [Fact]
+    public async Task ServiceKeyParameterOfAnotherTypeThanTheKeyIsAnError()
+    {
+        var services = ScopePlanFixture.CreateServices();
+        services.AddKeyedScoped<NumberedService>(KeyedService.AnyKey);
+        await using var root = services.Build();
+        await using var scope = root.CreateAsyncScope();
+
+        var numberPlan = root.PlanOf<TakesNumberKey>();
+        var textPlan = root.PlanOf<TakesTextKey>();
+
+        Assert.Empty(numberPlan.Errors);
+        var error = Assert.Single(textPlan.Errors);
+        Assert.Equal(expected: ScopePlanIssueKind.ServiceKeyType, actual: error.Kind);
+        var numbered = scope.ServiceProvider.GetRequiredKeyedService<NumberedService>(5);
+        Assert.Equal(expected: 5, actual: numbered.Number);
+        Assert.Throws<InvalidOperationException>(Resolve);
+
+        void Resolve()
+        {
+            scope.ServiceProvider.GetRequiredKeyedService<NumberedService>("text");
+        }
+    }
+
+    private sealed class NumberedService([ServiceKey] int number)
+    {
+        public int Number => number;
+    }
+
+    private sealed class TakesNumberKey([FromKeyedServices(5)] NumberedService service)
+    {
+        public NumberedService Service => service;
+    }
+
+    private sealed class TakesTextKey([FromKeyedServices("text")] NumberedService service)
+    {
+        public NumberedService Service => service;
+    }
 }
