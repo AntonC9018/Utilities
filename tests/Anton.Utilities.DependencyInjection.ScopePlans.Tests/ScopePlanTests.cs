@@ -629,4 +629,46 @@ public sealed class ScopePlanTests
 
         Assert.Equal(expected: count, actual: services.Count);
     }
+    public static TheoryData<Action<IServiceCollection>> OrdinaryEditsOfASeed()
+    {
+        return new()
+        {
+            static s => s.RemoveAll<SourceArgs>(),
+            static s => s.AddScoped(static _ => new SourceArgs("ordinary")),
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(OrdinaryEditsOfASeed))]
+    public void SeedEditedLikeAnOrdinaryServiceCanBeAddedAgain(Action<IServiceCollection> edit)
+    {
+        var services = CreateServices();
+        edit(services);
+        Assert.False(services.HasSeed(typeof(SourceArgs)));
+
+        services.AddSeed<SourceArgs>();
+
+        Assert.True(services.HasSeed(typeof(SourceArgs)));
+        using var root = services.Build();
+        var seed = Assert.Single(root.PlanOf<QueryLessonsHandler>().Seeds);
+        Assert.Equal(expected: ScopeNode.Unkeyed(typeof(SourceArgs)), actual: seed);
+    }
+
+    public static TheoryData<Action<IServiceCollection>> UsesOfANullKey()
+    {
+        return new()
+        {
+            static s => s.AddKeyedSeed<SourceArgs>(key: null!),
+            static s => s.RemoveScopeValue<SourceArgs>(key: null!),
+            static s => s.ReplaceScopeValue(key: null!, Source),
+        };
+    }
+
+    /// <summary>Microsoft DI treats a null key as no key, so it would change the unkeyed seed.</summary>
+    [Theory]
+    [MemberData(nameof(UsesOfANullKey))]
+    public void NullKeyIsRejected(Action<IServiceCollection> use)
+    {
+        Assert.Throws<ArgumentNullException>(() => use(CreateServices()));
+    }
 }

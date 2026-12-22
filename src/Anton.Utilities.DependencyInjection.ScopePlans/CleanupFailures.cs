@@ -19,6 +19,7 @@ public sealed class CleanupFailures
 
     public async ValueTask Run(Func<ValueTask> step)
     {
+        ArgumentNullException.ThrowIfNull(step);
         try
         {
             await step();

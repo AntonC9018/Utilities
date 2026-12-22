@@ -30,10 +30,11 @@ passing values through every layer, ambient state, or one container per invocati
   place, which also wins over a supplied seed; tests use it for fakes.
 - **Metadata lives in the service collection,** as singleton records next to the registrations they
   describe. The plan therefore sees what `RemoveAll` or `Replace` did: a value whose registration is
-  no longer the one DI resolves is planned as an ordinary service.
+  no longer the one DI resolves is planned as an ordinary service, and can be added again.
 - **The graph reads the collection that `AddScopePlans` was called on** when the container first
   builds it, and does not keep it. Registrations added only to a copy are not planned.
-- **No reflection when opening a scope.** Slots and initializers have untyped views.
+- **No reflection when opening a scope.** Slots have an untyped view,
+  and registering an initializer keeps a typed call to it.
 
 ### Plans
 
@@ -49,9 +50,9 @@ passing values through every layer, ambient state, or one container per invocati
   Helpers package, so registering one class under several services needs no knowledge of plans.
 - **Hidden needs** declare what opaque code resolves. They belong to the class whose code it is, or
   to the service of a lambda. Naming the service of a class instead is an error,
-  because one service can have several implementations.
+  because one service can have several implementations. So is naming a seed, which nothing builds.
 - **Errors come before any work:** a plan error, a missing seed, a null value or a supplied value
-  that is not a seed is rejected before anything is loaded.
+  that is not a seed is rejected before anything is loaded. Converters run after these checks.
 - **Scope values must not be disposable,** because Microsoft DI disposes whatever a lambda
   registration returns, in every scope that resolved it. An initializer adds what it opened to
   `ScopeResources` and returns a value that uses it.
@@ -101,7 +102,8 @@ passing values through every layer, ambient state, or one container per invocati
 ### Commands
 
 - Each run of a registered command gets an invocation scope, and its constructor parameters come
-  from it.
+  from it. An unregistered command that takes one of these services is an error,
+  even below a registered interceptor.
 - Argument classes that commands share become seeds through converters. A converter runs only when
   the opened handler, or one it can open, needs the seed or hides what it needs.
   The cost is that a mistake in arguments nobody needs is not reported.

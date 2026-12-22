@@ -47,6 +47,7 @@ public static class ScopePlanServiceCollectionExtensions
     public static IServiceCollection AddKeyedSeed<T>(this IServiceCollection services, object key)
         where T : class
     {
+        ArgumentNullException.ThrowIfNull(key);
         if (key == KeyedService.AnyKey)
         {
             throw new AnyKeySeedException(typeof(T));
@@ -69,6 +70,7 @@ public static class ScopePlanServiceCollectionExtensions
             Node: node,
             Kind: ScopeValueKind.Seed,
             FactoryOrInitializer: null,
+            Initialize: null,
             SlotType: typeof(Slot<T>),
             OwnedDescriptors: descriptors);
         return services.AddScopeValue(registration);
@@ -93,6 +95,7 @@ public static class ScopePlanServiceCollectionExtensions
             Node: ScopeNode.Unkeyed(typeof(T)),
             Kind: ScopeValueKind.Derived,
             FactoryOrInitializer: typeof(TFactory),
+            Initialize: null,
             SlotType: null,
             OwnedDescriptors: descriptors);
         return services.AddScopeValue(registration);
@@ -113,16 +116,31 @@ public static class ScopePlanServiceCollectionExtensions
             Node: ScopeNode.Unkeyed(typeof(T)),
             Kind: ScopeValueKind.Initialized,
             FactoryOrInitializer: typeof(TInitializer),
+            Initialize: InitializeAsync<T, TInitializer>,
             SlotType: typeof(Slot<T>),
             OwnedDescriptors: descriptors);
         return services.AddScopeValue(registration);
     }
 
+    private static async ValueTask<object> InitializeAsync<T, TInitializer>(
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+        where T : class
+        where TInitializer : class, IInitializer<T>
+    {
+        var initializer = services.GetRequiredService<TInitializer>();
+        return await initializer.InitializeAsync(cancellationToken);
+    }
+
     private static IServiceCollection AddScopeValue(this IServiceCollection services, ScopeValueRegistration registration)
     {
-        if (services.FindScopeValue(registration.Node) is not null)
+        if (services.FindScopeValue(registration.Node) is { } existing)
         {
-            throw new DuplicateScopeValueException(registration.Node);
+            if (new EffectiveDescriptors(services).Provide(existing))
+            {
+                throw new DuplicateScopeValueException(registration.Node);
+            }
+            services.TakeScopeValue(registration.Node);
         }
         foreach (var descriptor in registration.OwnedDescriptors)
         {
@@ -146,6 +164,7 @@ public static class ScopePlanServiceCollectionExtensions
     public static IServiceCollection RemoveScopeValue<T>(this IServiceCollection services, object key)
         where T : class
     {
+        ArgumentNullException.ThrowIfNull(key);
         return services.RemoveScopeValue(new ScopeNode(typeof(T), key));
     }
 
@@ -161,9 +180,9 @@ public static class ScopePlanServiceCollectionExtensions
 
     private static ScopeValueRegistration TakeScopeValue(this IServiceCollection services, ScopeNode node)
     {
-        var descriptor = services.FindScopeValue(node) ?? throw new ScopeValueNotRegisteredException(node);
-        services.Remove(descriptor);
-        var registration = (ScopeValueRegistration) descriptor.ImplementationInstance!;
+        var registration = services.FindScopeValue(node) ?? throw new ScopeValueNotRegisteredException(node);
+        var record = services.First(d => ReferenceEquals(objA: d.ImplementationInstance, objB: registration));
+        services.Remove(record);
         foreach (var owned in registration.OwnedDescriptors)
         {
             services.Remove(owned);
@@ -188,6 +207,7 @@ public static class ScopePlanServiceCollectionExtensions
     public static IServiceCollection ReplaceScopeValue<T>(this IServiceCollection services, object key, T value)
         where T : class
     {
+        ArgumentNullException.ThrowIfNull(key);
         var descriptor = ServiceDescriptor.KeyedScoped(key, (_, _) => value);
         return services.ReplaceScopeValue(new ScopeNode(typeof(T), key), value, descriptor);
     }
@@ -208,21 +228,17 @@ public static class ScopePlanServiceCollectionExtensions
             Node: node,
             Kind: kind,
             FactoryOrInitializer: null,
+            Initialize: null,
             SlotType: null,
             OwnedDescriptors: [descriptor]);
         return services.AddScopeValue(registration);
     }
 
-    private static ServiceDescriptor? FindScopeValue(this IServiceCollection services, ScopeNode node)
+    /// <summary>Also finds a value that ordinary edits of the collection removed or overrode.</summary>
+    private static ScopeValueRegistration? FindScopeValue(this IServiceCollection services, ScopeNode node)
     {
-        foreach (var descriptor in services)
-        {
-            if (descriptor.ImplementationInstance is ScopeValueRegistration registration && registration.Node == node)
-            {
-                return descriptor;
-            }
-        }
-        return null;
+        return services.InstancesOf<ScopeValueRegistration>()
+            .FirstOrDefault(v => v.Node == node);
     }
 
     /// <summary>
@@ -257,7 +273,7 @@ public static class ScopePlanServiceCollectionExtensions
     /// no service, and opening works without it. Repeated calls are harmless.
     /// </summary>
     public static IServiceCollection AddRootPlan<THandler>(this IServiceCollection services)
-        where THandler : notnull
+        where THandler : class
     {
         return services.AddSingleton(new RootPlan(typeof(THandler)));
     }
@@ -272,7 +288,7 @@ public static class ScopePlanServiceCollectionExtensions
     /// Handlers opened with <c>OpenScopeAsync</c> but not listed are not checked. Seeds that nobody
     /// supplies, and fork factories behind an opaque dependency, are not found.
     /// Whether registered services can be created, singletons included, is left to
-    /// <see cref="ServiceProviderOptions.ValidateOnBuild"/>.
+    /// <c>ServiceProviderOptions.ValidateOnBuild</c>.
     /// </remarks>
     public static ImmutableArray<ScopePlanIssue> FindPlanErrors(this IServiceCollection services)
     {
@@ -285,14 +301,23 @@ public static class ScopePlanServiceCollectionExtensions
         return search.Find(services.InstancesOf<ExternalConsumer>(), services.InstancesOf<RootPlan>());
     }
 
-    /// <summary>Whether <paramref name="type"/> is an unkeyed seed, possibly replaced by a fixed value.</summary>
+    /// <summary>
+    /// Whether <paramref name="type"/> is an unkeyed seed, possibly replaced by a fixed value. One that an
+    /// ordinary registration overrides is not.
+    /// </summary>
     public static bool HasSeed(this IServiceCollection services, Type type)
     {
-        var descriptor = services.FindScopeValue(ScopeNode.Unkeyed(type));
-        return descriptor?.ImplementationInstance is ScopeValueRegistration
+        ArgumentNullException.ThrowIfNull(type);
+        var value = services.FindScopeValue(ScopeNode.Unkeyed(type));
+        if (value is not { Kind: ScopeValueKind.Seed or ScopeValueKind.FixedSeed })
         {
-            Kind: ScopeValueKind.Seed or ScopeValueKind.FixedSeed,
-        };
+            return false;
+        }
+        if (!new EffectiveDescriptors(services).Provide(value))
+        {
+            return false;
+        }
+        return true;
     }
 
     /// <summary>Throws when <see cref="AddScopePlans"/> was not called.</summary>

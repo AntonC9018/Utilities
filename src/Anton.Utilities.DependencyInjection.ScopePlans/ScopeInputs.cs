@@ -11,6 +11,15 @@ public sealed class ScopeInputs
 
     internal Dictionary<ScopeNode, Func<object>> LazySeeds { get; } = [];
 
+    internal bool Contains(ScopeNode node)
+    {
+        if (Seeds.ContainsKey(node) || LazySeeds.ContainsKey(node))
+        {
+            return true;
+        }
+        return false;
+    }
+
     public ScopeInputs Add<T>(T value)
         where T : class
     {
@@ -26,6 +35,7 @@ public sealed class ScopeInputs
     public ScopeInputs AddLazy<T>(Func<T> create)
         where T : class
     {
+        ArgumentNullException.ThrowIfNull(create);
         var node = ScopeNode.Unkeyed(typeof(T));
         Seeds.Remove(node);
         LazySeeds[node] = create;
@@ -35,6 +45,7 @@ public sealed class ScopeInputs
     public ScopeInputs AddKeyed<T>(object key, T value)
         where T : class
     {
+        ArgumentNullException.ThrowIfNull(key);
         return Add(new(typeof(T), key), value);
     }
 

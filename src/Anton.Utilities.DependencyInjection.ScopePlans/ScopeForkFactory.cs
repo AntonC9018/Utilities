@@ -9,10 +9,14 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 /// again. One that may depend on it, through dependencies the plan cannot see, is loaded again too;
 /// registering those dependencies by class instead of a lambda avoids that. A seed the parent did not
 /// have replaces nothing.
+/// <para>
+/// A plain scope must be disposed asynchronously, because its forks are, so create it with
+/// <c>CreateAsyncScope</c>.
+/// </para>
 /// </remarks>
 [ScopeInfrastructure]
 public abstract class ScopeForkFactory<THandler>
-    where THandler : notnull
+    where THandler : class
 {
     private protected ScopeForkFactory()
     {
@@ -51,7 +55,7 @@ internal sealed class ContainerScopeForkFactory<THandler>(
     ScopeState current,
     IServiceScopeFactory scopes)
     : ScopeForkFactory<THandler>
-    where THandler : notnull
+    where THandler : class
 {
     private readonly PlannedScopeOpener<THandler> _opener = new(plan, graph, scopes, parent: current);
 

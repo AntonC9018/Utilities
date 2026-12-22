@@ -39,6 +39,7 @@ public sealed class ScopePlan
 /// <see cref="ScopePlanServiceCollectionExtensions.FindPlanErrors"/>, which needs no container.
 /// </summary>
 public abstract class ScopePlan<THandler>
+    where THandler : class
 {
     private protected ScopePlan()
     {
@@ -49,6 +50,7 @@ public abstract class ScopePlan<THandler>
 
 /// <summary>Created by the container, which needs a public constructor; the base keeps its parameters internal.</summary>
 internal sealed class ContainerScopePlan<THandler>(ScopePlanGraph graph) : ScopePlan<THandler>
+    where THandler : class
 {
     private ScopePlan? _plan;
 

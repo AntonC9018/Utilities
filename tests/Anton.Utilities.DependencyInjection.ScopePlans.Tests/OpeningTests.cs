@@ -127,4 +127,54 @@ public sealed class OpeningTests
             log.Record("handler created");
         }
     }
+    /// <summary>Otherwise the handler would be created without the registration, as if there were none.</summary>
+    [Fact]
+    public async Task NullFromTheRegistrationOfTheHandlerIsAnError()
+    {
+        var services = CreateServices();
+        services.AddScoped<CreatableHandler>(static _ => null!);
+        await using var root = services.Build();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await root.OpenScopeAsync<CreatableHandler>(None));
+    }
+
+    [Fact]
+    public async Task OneClassCanInitializeSeveralValues()
+    {
+        var services = CreateServices();
+        services.AddInitialized<Text, TextAndNumberInitializer>();
+        services.AddInitialized<Number, TextAndNumberInitializer>();
+        await using var root = services.Build();
+
+        await using var scope = await root.OpenScopeAsync<NeedsTextAndNumber>(None);
+
+        Assert.Equal(expected: "text", actual: scope.Handler.Text.Value);
+        Assert.Equal(expected: 5, actual: scope.Handler.Number.Value);
+    }
+
+    private sealed class CreatableHandler;
+
+    private sealed record Text(string Value);
+
+    private sealed record Number(int Value);
+
+    private sealed class TextAndNumberInitializer : IInitializer<Text>, IInitializer<Number>
+    {
+        ValueTask<Text> IInitializer<Text>.InitializeAsync(CancellationToken cancellationToken)
+        {
+            return ValueTask.FromResult(new Text("text"));
+        }
+
+        ValueTask<Number> IInitializer<Number>.InitializeAsync(CancellationToken cancellationToken)
+        {
+            return ValueTask.FromResult(new Number(5));
+        }
+    }
+
+    private sealed class NeedsTextAndNumber(Text text, Number number)
+    {
+        public Text Text => text;
+        public Number Number => number;
+    }
 }

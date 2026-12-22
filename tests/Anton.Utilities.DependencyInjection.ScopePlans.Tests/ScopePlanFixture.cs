@@ -588,13 +588,13 @@ internal static class ScopePlanFixture
     }
 
     public static ScopeForkFactory<THandler> Forks<THandler>(this IServiceProvider services)
-        where THandler : notnull
+        where THandler : class
     {
         return services.GetRequiredService<ScopeForkFactory<THandler>>();
     }
 
     public static ValueTask<PlannedScope<THandler>> OpenAsync<THandler>(this IServiceProvider services)
-        where THandler : notnull
+        where THandler : class
     {
         return services.Forks<THandler>()
             .OpenAsync(CancellationToken.None);
@@ -603,7 +603,7 @@ internal static class ScopePlanFixture
     public static ValueTask<PlannedScope<THandler>> OpenAsync<THandler>(
         this IServiceProvider services,
         Action<ScopeInputs> inputs)
-        where THandler : notnull
+        where THandler : class
     {
         return services.Forks<THandler>()
             .OpenAsync(inputs, CancellationToken.None);

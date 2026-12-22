@@ -40,6 +40,7 @@ public sealed class ScopeResources
 
     private void Own(object resource)
     {
+        ArgumentNullException.ThrowIfNull(resource);
         lock (_lock)
         {
             if (_closed)

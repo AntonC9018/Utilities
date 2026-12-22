@@ -42,11 +42,12 @@ internal sealed class OwnedScope : IAsyncDisposable
 
     /// <summary>Called at most once. An unregistered <typeparamref name="T"/> is created here and owned by this scope.</summary>
     public T GetOrActivate<T>()
-        where T : notnull
+        where T : class
     {
-        if (Services.GetService<T>() is { } registered)
+        var registrations = Services.GetRequiredService<IServiceProviderIsService>();
+        if (registrations.IsService(typeof(T)))
         {
-            return registered;
+            return Services.GetRequiredService<T>();
         }
         var activated = ActivatorUtilities.CreateInstance<T>(Services);
         _activated = activated;

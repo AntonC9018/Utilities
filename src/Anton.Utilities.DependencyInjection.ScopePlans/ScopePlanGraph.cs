@@ -49,8 +49,8 @@ internal sealed class ScopePlanGraph
         IEnumerable<HiddenNeed> hiddenNeeds)
     {
         _index = new(services);
-        var effective = EffectiveDescriptors(services);
-        ImmutableArray<ScopeValueRegistration> effectiveValues = [.. values.Where(v => IsEffective(v, effective))];
+        var effective = new EffectiveDescriptors(services);
+        ImmutableArray<ScopeValueRegistration> effectiveValues = [.. values.Where(effective.Provide)];
         Values = new(effectiveValues, hiddenNeeds);
         _hiddenNeedOwners = HiddenNeedOwners(services, effectiveValues);
     }
@@ -87,32 +87,6 @@ internal sealed class ScopePlanGraph
             return true;
         }
         if (type.IsConstructedGenericType && _hiddenNeedOwners.Contains(type.GetGenericTypeDefinition()))
-        {
-            return true;
-        }
-        return false;
-    }
-
-    /// <summary>The descriptor Microsoft DI resolves for each service: the last one registered.</summary>
-    private static Dictionary<ScopeNode, ServiceDescriptor> EffectiveDescriptors(IServiceCollection services)
-    {
-        var effective = new Dictionary<ScopeNode, ServiceDescriptor>();
-        foreach (var descriptor in services)
-        {
-            effective[new(descriptor.ServiceType, descriptor.ServiceKey)] = descriptor;
-        }
-        return effective;
-    }
-
-    private static bool IsEffective(
-        ScopeValueRegistration value,
-        Dictionary<ScopeNode, ServiceDescriptor> effective)
-    {
-        if (!effective.TryGetValue(value.Node, out var descriptor))
-        {
-            return false;
-        }
-        if (value.OwnedDescriptors.Contains(descriptor))
         {
             return true;
         }
@@ -426,7 +400,7 @@ internal sealed class ScopePlanGraph
             };
             if (value.FactoryOrInitializer is not { } producer)
             {
-                return WithoutInputs(kind);
+                return new(kind, Inputs: [], HiddenNeedsOfASuppliedValue(value.Node));
             }
             var creation = RegisteredCreation(value.Node, producer);
             return new(kind, creation.Inputs, creation.Problems);
@@ -563,6 +537,16 @@ internal sealed class ScopePlanGraph
                 return [];
             }
             return [new(ScopePlanIssueKind.MisplacedHiddenNeeds, service, [provider])];
+        }
+
+        /// <summary>No code of the app builds a seed or a fixed value, so nothing can have its hidden needs.</summary>
+        private ImmutableArray<ScopePlanIssue> HiddenNeedsOfASuppliedValue(ScopeNode value)
+        {
+            if (HiddenNeeds(value.Type).IsEmpty || graph.OwnsHiddenNeeds(value.Type))
+            {
+                return [];
+            }
+            return [new(ScopePlanIssueKind.MisplacedHiddenNeeds, value, Related: [])];
         }
 
         private Creation CreationOf(Type implementation, ConstructorChoice constructor)

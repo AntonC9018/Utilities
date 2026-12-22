@@ -23,8 +23,10 @@ internal sealed class PlanErrorSearch(ScopePlanGraph graph)
         }
         foreach (var service in graph.RegisteredServices())
         {
-            var closure = graph.GetNode(service).Closure;
-            _handlers.AddRange(closure.Forks);
+            AddForksOf(service);
+            // Its other registrations too, which only a collection resolves.
+            var collection = typeof(IEnumerable<>).MakeGenericType(service.Type);
+            AddForksOf(new(collection, service.Key));
         }
         _handlers.AddRange(roots.Select(r => r.Handler));
         foreach (var plan in graph.PlansReachableFrom(_handlers))
@@ -32,6 +34,12 @@ internal sealed class PlanErrorSearch(ScopePlanGraph graph)
             AddErrors(plan.Closure);
         }
         return _errors.ToImmutable();
+    }
+
+    private void AddForksOf(ScopeNode node)
+    {
+        var closure = graph.GetNode(node).Closure;
+        _handlers.AddRange(closure.Forks);
     }
 
     private void CheckDependencies(ExternalConsumer consumer)

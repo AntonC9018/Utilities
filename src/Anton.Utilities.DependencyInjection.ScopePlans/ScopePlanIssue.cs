@@ -93,6 +93,8 @@ public sealed record ScopePlanIssue(ScopePlanIssueKind Kind, ScopeNode Subject, 
                 $"{Subject} cannot be created: its type arguments break a constraint of the registered open generic",
             ScopePlanIssueKind.OutsidePlannedScope =>
                 $"{Subject} needs {Related[0]}, which only handlers opened in a planned scope can take",
+            ScopePlanIssueKind.MisplacedHiddenNeeds when Related.IsEmpty =>
+                $"AddHiddenNeeds names {Subject}, which is supplied from outside, so it needs nothing",
             ScopePlanIssueKind.MisplacedHiddenNeeds =>
                 $"AddHiddenNeeds names {Subject}, which {Related[0]} provides; name {Related[0]} instead",
             ScopePlanIssueKind.ServiceLocator when Related.IsEmpty =>

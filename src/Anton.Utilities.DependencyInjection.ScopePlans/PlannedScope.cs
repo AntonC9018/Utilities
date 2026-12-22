@@ -2,7 +2,7 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 
 /// <summary>Whoever opens the scope disposes it.</summary>
 public sealed class PlannedScope<THandler> : IAsyncDisposable
-    where THandler : notnull
+    where THandler : class
 {
     private readonly OwnedScope _scope;
 
@@ -16,7 +16,7 @@ public sealed class PlannedScope<THandler> : IAsyncDisposable
 
     /// <summary>
     /// Resolved before the scope is returned, so it never races the scope ending. The scope
-    /// disposes it, whether the container or the scope itself created it.
+    /// disposes it, whether the container or the scope itself created it, unless it is a singleton.
     /// </summary>
     public THandler Handler { get; }
 

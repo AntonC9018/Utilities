@@ -122,6 +122,7 @@ await using var scope = await root.OpenScopeAsync<Report>(cancellationToken);
   It is closed when the scope ends, after its forks.
 - **Singletons are not followed,** because they cannot depend on values of a scope.
 - **`ScopeForkFactory` is scoped,** so resolve it from a scope, not from the root container.
+  A scope you create yourself must be a `CreateAsyncScope`, because its forks end asynchronously.
 
 [glossary]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.ScopePlans/GLOSSARY.md
 [decision record]: https://github.com/AntonC9018/Utilities/blob/main/docs/decisions/scope-plans.md

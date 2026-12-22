@@ -23,7 +23,8 @@ public sealed class ScopePlansNotAddedException()
     : ScopePlanException("The services have no scope plans: call AddScopePlans first");
 
 public sealed class ScopeValueNotAvailableException(Type valueType)
-    : ScopePlanException($"{valueType.Name} is not available: open the scope through ScopeForkFactory")
+    : ScopePlanException(
+        $"{valueType.Name} is not available: open the scope with a plan, or declare a need the plan cannot see with AddHiddenNeeds")
 {
     public Type ValueType { get; } = valueType;
 }

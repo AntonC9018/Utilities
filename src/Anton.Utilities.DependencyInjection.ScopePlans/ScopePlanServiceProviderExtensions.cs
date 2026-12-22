@@ -8,7 +8,7 @@ public static class ScopePlanServiceProviderExtensions
     public static ValueTask<PlannedScope<THandler>> OpenScopeAsync<THandler>(
         this IServiceProvider services,
         CancellationToken cancellationToken)
-        where THandler : notnull
+        where THandler : class
     {
         return CreateOpener<THandler>(services)
             .OpenAsync(inputs: null, cancellationToken);
@@ -30,14 +30,14 @@ public static class ScopePlanServiceProviderExtensions
         this IServiceProvider services,
         Action<ScopeInputs> inputs,
         CancellationToken cancellationToken)
-        where THandler : notnull
+        where THandler : class
     {
         return CreateOpener<THandler>(services)
             .OpenAsync(inputs, cancellationToken);
     }
 
     private static PlannedScopeOpener<THandler> CreateOpener<THandler>(IServiceProvider services)
-        where THandler : notnull
+        where THandler : class
     {
         return new(
             services.GetRequiredService<ScopePlan<THandler>>(),

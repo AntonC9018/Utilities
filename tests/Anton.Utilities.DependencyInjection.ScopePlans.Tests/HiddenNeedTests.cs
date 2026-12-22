@@ -94,6 +94,20 @@ public sealed class HiddenNeedTests
         Assert.Equal(expected: [typeof(LoadedSchedule)], actual: plan.Steps.Select(s => s.Value));
     }
 
+    [Fact]
+    public void HiddenNeedsOfASeedAreAnError()
+    {
+        var services = CreateServices();
+        services.AddHiddenNeeds<SourceArgs, LessonQuery>();
+        services.AddRootPlan<QueryLessonsHandler>();
+
+        var error = Assert.Single(services.FindPlanErrors());
+
+        Assert.Equal(
+            expected: "AddHiddenNeeds names SourceArgs, which is supplied from outside, so it needs nothing",
+            actual: error.ToString());
+    }
+
     private sealed class OpenLocator<T>(IServiceProvider services)
     {
         public IServiceProvider Services => services;

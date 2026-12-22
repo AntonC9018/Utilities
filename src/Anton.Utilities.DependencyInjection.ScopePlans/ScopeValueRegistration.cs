@@ -18,12 +18,14 @@ internal enum ScopeValueKind
 /// as a singleton instance next to the registrations it owns.
 /// </summary>
 /// <param name="FactoryOrInitializer">What builds a derived or initialized value; null for a seed or a fixed value.</param>
+/// <param name="Initialize">Runs the initializer of an initialized value; null for the other kinds.</param>
 /// <param name="SlotType">The slot a seed or initialized value is filled into; null for a derived or fixed value.</param>
 /// <param name="OwnedDescriptors">The service registrations this value added, removed with it.</param>
 internal sealed record ScopeValueRegistration(
     ScopeNode Node,
     ScopeValueKind Kind,
     Type? FactoryOrInitializer,
+    Func<IServiceProvider, CancellationToken, ValueTask<object>>? Initialize,
     Type? SlotType,
     ImmutableArray<ServiceDescriptor> OwnedDescriptors);
 
@@ -74,6 +76,15 @@ internal sealed class ScopeValueCatalog
     public Type SlotTypeOf(ScopeNode node)
     {
         return Find(node)?.SlotType ?? throw new MissingScopeValuePartException(node, "slot");
+    }
+
+    public ValueTask<object> InitializeAsync(
+        ScopeNode node,
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        var initialize = Find(node)?.Initialize ?? throw new MissingScopeValuePartException(node, "initializer");
+        return initialize(services, cancellationToken);
     }
 
     public Type InitializerOf(ScopeNode node)

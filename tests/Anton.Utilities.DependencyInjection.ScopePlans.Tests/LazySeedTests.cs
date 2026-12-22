@@ -21,7 +21,7 @@ public sealed class LazySeedTests
     }
 
     private async Task<int> CountCreated<THandler>(IServiceCollection services)
-        where THandler : notnull
+        where THandler : class
     {
         await using var root = services.Build();
         await using (await root.OpenScopeAsync<THandler>(SupplyLazily, None))
@@ -109,5 +109,27 @@ public sealed class LazySeedTests
     private sealed class HidesItsNeeds(IServiceProvider services)
     {
         public IServiceProvider Services => services;
+    }
+    [Fact]
+    public async Task SeedIsNotCreatedWhenAnotherOneIsMissing()
+    {
+        var services = CreateServices();
+        services.AddSeed<OtherSeed>();
+        await using var root = services.Build();
+
+        var exception = await Assert.ThrowsAsync<MissingSeedsException>(
+            async () => await root.OpenScopeAsync<NeedsBothSeeds>(SupplyLazily, None));
+
+        var missing = Assert.Single(exception.Seeds);
+        Assert.Equal(expected: ScopeNode.Unkeyed(typeof(OtherSeed)), actual: missing);
+        Assert.Equal(expected: 0, actual: _created);
+    }
+
+    private sealed record OtherSeed;
+
+    private sealed class NeedsBothSeeds(SourceArgs source, OtherSeed other)
+    {
+        public SourceArgs Source => source;
+        public OtherSeed Other => other;
     }
 }

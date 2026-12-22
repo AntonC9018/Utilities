@@ -11,7 +11,7 @@ internal sealed class PlannedScopeOpener<THandler>(
     ScopePlanGraph graph,
     IServiceScopeFactory scopes,
     ScopeState? parent)
-    where THandler : notnull
+    where THandler : class
 {
     public async ValueTask<PlannedScope<THandler>> OpenAsync(
         Action<ScopeInputs>? inputs,
@@ -76,19 +76,18 @@ internal sealed class PlannedScopeOpener<THandler>(
         {
             throw new UnregisteredSeedsException(scopePlan.Root, unregistered);
         }
-        supplied.CreateLazySeeds(n => !graph.Values.IsFixedSeed(n) && graph.MayNeedSeed(scopePlan.Root, n));
-        var seeds = supplied.Seeds
-            .Where(s => !graph.Values.IsFixedSeed(s.Key))
-            .ToDictionary();
         ImmutableArray<ScopeNode> missing =
         [
-            .. scopePlan.Seeds.Where(n => !seeds.ContainsKey(n) && !parentValues.ContainsKey(n)),
+            .. scopePlan.Seeds.Where(n => !supplied.Contains(n) && !parentValues.ContainsKey(n)),
         ];
         if (missing.Length > 0)
         {
             throw new MissingSeedsException(scopePlan.Root, missing);
         }
-        return seeds;
+        supplied.CreateLazySeeds(n => !graph.Values.IsFixedSeed(n) && graph.MayNeedSeed(scopePlan.Root, n));
+        return supplied.Seeds
+            .Where(s => !graph.Values.IsFixedSeed(s.Key))
+            .ToDictionary();
     }
 
     /// <summary>
@@ -144,8 +143,7 @@ internal sealed class PlannedScopeOpener<THandler>(
                 continue;
             }
             cancellationToken.ThrowIfCancellationRequested();
-            var initializer = (IInitializer) scope.Services.GetRequiredService(step.Initializer);
-            var value = await initializer.InitializeUntypedAsync(cancellationToken);
+            var value = await graph.Values.InitializeAsync(node, scope.Services, cancellationToken);
             ScopeValueGuard.CheckProduced(node, value, step.Initializer);
             Fill(scope, node, value);
         }

@@ -225,4 +225,31 @@ public sealed class RootScopeTests
     {
         public ScopeForkFactory<DisposableValueHandler> Forks => forks;
     }
+    [Fact]
+    public void FindPlanErrorsFollowsForksFromEveryRegistrationOfAService()
+    {
+        var services = CreateServices();
+        services.AddScoped<IPlugin, ForkingPlugin>();
+        services.AddScoped<IPlugin, SimplePlugin>();
+
+        var error = Assert.Single(services.FindPlanErrors());
+
+        Assert.Equal(expected: ScopeNode.Unkeyed(typeof(BrokenWorkflow)), actual: error.Subject);
+    }
+
+    private interface IPlugin;
+
+    private sealed class SimplePlugin : IPlugin;
+
+    private sealed class ForkingPlugin(ScopeForkFactory<BrokenWorkflow> workflows) : IPlugin
+    {
+        public ScopeForkFactory<BrokenWorkflow> Workflows => workflows;
+    }
+
+    private sealed class BrokenWorkflow(INotRegistered missing)
+    {
+        public INotRegistered Missing => missing;
+    }
+
+    private interface INotRegistered;
 }
