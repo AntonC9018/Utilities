@@ -1,7 +1,9 @@
-"""Smoke-test the release nupkgs in a clean consumer, then record their bytes and CI provenance."""
+"""Check the release nupkgs and smoke-test them in a clean consumer.
 
-import hashlib
-import json
+Then write release.txt: the tag that releases them, and the name of every package.
+CI signs it with the packages, and the release workflow publishes exactly what it lists.
+"""
+
 import os
 from pathlib import Path
 import shutil
@@ -11,8 +13,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-REPOSITORY_FULL_NAME = "AntonC9018/Utilities"
 PROPS_PATH = "Directory.Build.props"
+RELEASE_FILE = "release.txt"
 PACKAGES = (
     ("Anton.Utilities", "src/Anton.Utilities/Anton.Utilities.csproj"),
     ("Anton.Utilities.Parsing", "src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj"),
@@ -366,47 +368,27 @@ def main():
         expected_versions[package_id] = version
         expected_files[package_id] = f"{package_id}.{version}.nupkg"
 
-    actual_packages = sorted(directory.glob("*.nupkg"))
-    actual_names = {p.name for p in actual_packages}
-    require(
-        actual_names == set(expected_files.values()),
-        f"Expected nupkgs {sorted(expected_files.values())}, found {sorted(actual_names)}",
-    )
+    expected_names = sorted(expected_files.values())
+    actual_names = sorted(path.name for path in directory.iterdir() if path.name != RELEASE_FILE)
+    require(actual_names == expected_names, f"Expected only {expected_names}, found {actual_names}")
 
     commit = os.environ.get("GITHUB_SHA")
     if not commit:
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
     packages_by_id = {}
-    manifest_packages = []
     for package_id, _ in PACKAGES:
         package = directory / expected_files[package_id]
         version, repository_commit = package_metadata(package, package_id, expected_versions=expected_versions)
         require(version == expected_versions[package_id], f"Package version differs from source for {package_id}")
         require(repository_commit == commit, f"Package repository commit differs from tested source for {package_id}")
         packages_by_id[package_id] = package
-        digest = hashlib.sha256(package.read_bytes()).hexdigest()
-        manifest_packages.append({
-            "package_id": package_id,
-            "version": version,
-            "file": package.name,
-            "sha256": digest,
-        })
 
     smoke_test(packages_by_id, expected_versions)
 
-    manifest = {
-        "schema": 1,
-        "repository": os.environ.get("GITHUB_REPOSITORY", REPOSITORY_FULL_NAME),
-        "commit": commit,
-        "run_id": int(os.environ.get("GITHUB_RUN_ID", "0")),
-        "run_attempt": int(os.environ.get("GITHUB_RUN_ATTEMPT", "1")),
-        "release_version": release_version,
-        "packages": manifest_packages,
-    }
-    (directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    summary = ", ".join(f"{p['file']} ({p['sha256'][:12]})" for p in manifest_packages)
-    print(f"Tested {summary} at {commit}")
+    release_lines = [f"v{release_version}", *expected_names]
+    (directory / RELEASE_FILE).write_text("\n".join(release_lines) + "\n", encoding="utf-8")
+    print(f"Tested {', '.join(expected_names)} at {commit}")
 
 
 if __name__ == "__main__":
