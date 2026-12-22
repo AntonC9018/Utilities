@@ -1,4 +1,4 @@
-namespace Anton.Utilities.DependencyInjection;
+namespace Anton.Utilities.DependencyInjection.Helpers;
 
 public sealed class InvalidMarkerServiceInheritanceException(Type markerServiceType, Type unboundServiceType)
     : InvalidOperationException($"{markerServiceType.Name} should only be inherited via {unboundServiceType.Name}")

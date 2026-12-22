@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.DependencyInjection.Helpers</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>Registration helpers for Microsoft.Extensions.DependencyInjection: one class under several services, and every closed form of a generic service.</Description>
+    <PackageTags>utilities;dependency-injection;di</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what needs an explanation is documented. -->
+    <NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(MicrosoftExtensionsDependencyInjectionVersion)" />
+  </ItemGroup>
+</Project>

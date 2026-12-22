@@ -16,7 +16,8 @@ PROPS_PATH = "Directory.Build.props"
 PACKAGES = (
     ("Anton.Utilities", "src/Anton.Utilities/Anton.Utilities.csproj"),
     ("Anton.Utilities.Parsing", "src/Anton.Utilities.Parsing/Anton.Utilities.Parsing.csproj"),
-    ("Anton.Utilities.DependencyInjection", "src/Anton.Utilities.DependencyInjection/Anton.Utilities.DependencyInjection.csproj"),
+    ("Anton.Utilities.DependencyInjection.Helpers", "src/Anton.Utilities.DependencyInjection.Helpers/Anton.Utilities.DependencyInjection.Helpers.csproj"),
+    ("Anton.Utilities.DependencyInjection.ScopePlans", "src/Anton.Utilities.DependencyInjection.ScopePlans/Anton.Utilities.DependencyInjection.ScopePlans.csproj"),
     ("Anton.Utilities.DependencyInjection.CommandDotNet", "src/Anton.Utilities.DependencyInjection.CommandDotNet/Anton.Utilities.DependencyInjection.CommandDotNet.csproj"),
     ("Anton.Utilities.RichText", "src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj"),
     ("Anton.Utilities.RichText.Html", "src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj"),
@@ -29,8 +30,9 @@ WRAPPERS_PACKAGE_ID = "Anton.Utilities.Wrappers"
 EXPECTED_DEPENDENCIES = {
     "Anton.Utilities": frozenset(),
     "Anton.Utilities.Parsing": frozenset({"Anton.Utilities"}),
-    "Anton.Utilities.DependencyInjection": frozenset({"Microsoft.Extensions.DependencyInjection"}),
-    "Anton.Utilities.DependencyInjection.CommandDotNet": frozenset({"Anton.Utilities.DependencyInjection", "CommandDotNet"}),
+    "Anton.Utilities.DependencyInjection.Helpers": frozenset({"Microsoft.Extensions.DependencyInjection"}),
+    "Anton.Utilities.DependencyInjection.ScopePlans": frozenset({"Anton.Utilities.DependencyInjection.Helpers", "Microsoft.Extensions.DependencyInjection"}),
+    "Anton.Utilities.DependencyInjection.CommandDotNet": frozenset({"Anton.Utilities.DependencyInjection.ScopePlans", "CommandDotNet"}),
     "Anton.Utilities.RichText": frozenset({"Anton.Utilities"}),
     "Anton.Utilities.RichText.Html": frozenset({"Anton.Utilities.RichText"}),
     "Anton.Utilities.RichText.Html.Moodle": frozenset({"Anton.Utilities.RichText.Html"}),
@@ -154,8 +156,8 @@ def smoke_test(packages_by_id, versions_by_id):
         program = """using System.Text;
 using System.Text.Json;
 using Anton.Utilities;
-using Anton.Utilities.DependencyInjection;
 using Anton.Utilities.DependencyInjection.CommandDotNet;
+using Anton.Utilities.DependencyInjection.Helpers;
 using Anton.Utilities.DependencyInjection.ScopePlans;
 using Anton.Utilities.Json;
 using Anton.Utilities.Parsing;

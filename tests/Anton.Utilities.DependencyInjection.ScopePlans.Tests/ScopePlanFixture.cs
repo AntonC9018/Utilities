@@ -1,8 +1,7 @@
-using Anton.Utilities.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Anton.Utilities.DependencyInjection.ScopePlans;
 
-namespace Anton.Utilities.DependencyInjection.Tests.ScopePlans;
+namespace Anton.Utilities.DependencyInjection.ScopePlans.Tests;
 
 internal sealed record SourceArgs(string DataDir);
 

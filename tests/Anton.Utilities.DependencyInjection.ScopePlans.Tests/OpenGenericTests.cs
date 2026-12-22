@@ -1,7 +1,7 @@
 using Anton.Utilities.DependencyInjection.ScopePlans;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Anton.Utilities.DependencyInjection.Tests.ScopePlans;
+namespace Anton.Utilities.DependencyInjection.ScopePlans.Tests;
 
 /// <summary>The plan finds the registrations that Microsoft DI resolves for a closed generic.</summary>
 public sealed class OpenGenericTests

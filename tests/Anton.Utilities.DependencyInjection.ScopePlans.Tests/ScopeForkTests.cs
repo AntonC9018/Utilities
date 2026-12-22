@@ -1,9 +1,8 @@
-using Anton.Utilities.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Anton.Utilities.DependencyInjection.ScopePlans;
-using static Anton.Utilities.DependencyInjection.Tests.ScopePlans.ScopePlanFixture;
+using static Anton.Utilities.DependencyInjection.ScopePlans.Tests.ScopePlanFixture;
 
-namespace Anton.Utilities.DependencyInjection.Tests.ScopePlans;
+namespace Anton.Utilities.DependencyInjection.ScopePlans.Tests;
 
 public sealed class ScopeForkTests
 {

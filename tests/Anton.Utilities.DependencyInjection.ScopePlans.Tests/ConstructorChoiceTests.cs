@@ -1,7 +1,7 @@
 using Anton.Utilities.DependencyInjection.ScopePlans;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Anton.Utilities.DependencyInjection.Tests.ScopePlans;
+namespace Anton.Utilities.DependencyInjection.ScopePlans.Tests;
 
 /// <summary>
 /// The plan has an error exactly when Microsoft DI cannot create the class, and otherwise needs what

@@ -10,14 +10,17 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
   Zero external NuGet dependencies.
 - **`Anton.Utilities.Parsing`** — `SequenceReader`, `Lexer`, and typed lexer exceptions.
   Depends only on `Anton.Utilities`.
-- **`Anton.Utilities.DependencyInjection`** *(prerelease prototype)* —
-  `Microsoft.Extensions.DependencyInjection` registration helpers, generic reflection helpers, and
-  `ScopePlans`. Depends only on `Microsoft.Extensions.DependencyInjection`.
-  Its terms are defined in its [glossary].
-- **`Anton.Utilities.DependencyInjection.CommandDotNet`** *(prerelease prototype)* —
+- **`Anton.Utilities.DependencyInjection.Helpers`** *(prerelease)* —
+  Registers one class under several services, or under every closed form of a generic service.
+  Depends only on `Microsoft.Extensions.DependencyInjection`.
+- **`Anton.Utilities.DependencyInjection.ScopePlans`** *(prerelease)* —
+  Scopes that load what a class needs before creating it, and can be checked in a test.
+  Depends only on `Anton.Utilities.DependencyInjection.Helpers` and
+  `Microsoft.Extensions.DependencyInjection`. Its terms are defined in its [glossary].
+- **`Anton.Utilities.DependencyInjection.CommandDotNet`** *(prerelease)* —
   Gives [CommandDotNet](https://commanddotnet.bilal-fazlani.com) commands their constructor
   parameters from the container, in one invocation scope per run. Depends only on
-  `Anton.Utilities.DependencyInjection` and `CommandDotNet`. See [below](#commands).
+  `Anton.Utilities.DependencyInjection.ScopePlans` and `CommandDotNet`. See [below](#commands).
 - **`Anton.Utilities.RichText`** — Rich text AST nodes, `RichTextBuilder`,
   `RichTextInterpolatedStringHandler`, `RichTextFactory`, `RichTextVisitationMap`, and
   `SiblingTracking`. Depends only on `Anton.Utilities`.
@@ -77,4 +80,4 @@ dotnet test Utilities.slnx -c Release --no-build
 
 MIT — see [LICENSE](https://github.com/AntonC9018/Utilities/blob/main/LICENSE).
 
-[glossary]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection/GLOSSARY.md
+[glossary]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.ScopePlans/GLOSSARY.md

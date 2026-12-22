@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Anton.Utilities.DependencyInjection;
+namespace Anton.Utilities.DependencyInjection.Helpers;
 
 public static class ServiceRegistrationHelper
 {

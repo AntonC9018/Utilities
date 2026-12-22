@@ -25,7 +25,8 @@ from package_artifact import (
 from prepare_release import select_artifact, valid_run, verify_archive
 
 PRERELEASE_PACKAGES = frozenset({
-    "Anton.Utilities.DependencyInjection",
+    "Anton.Utilities.DependencyInjection.Helpers",
+    "Anton.Utilities.DependencyInjection.ScopePlans",
     "Anton.Utilities.DependencyInjection.CommandDotNet",
 })
 EXTERNAL_DEPENDENCY_VERSIONS = {
@@ -200,7 +201,7 @@ class ReleaseGuardTests(unittest.TestCase):
 
     def test_changed_package_bytes_are_rejected_even_with_valid_archive_digest(self):
         tampered = dict(self.packages)
-        tampered["Anton.Utilities.DependencyInjection"] = b"tampered"
+        tampered["Anton.Utilities.DependencyInjection.ScopePlans"] = b"tampered"
         data, artifact = self.archive(packages=tampered)
         with self.assertRaisesRegex(ValueError, "nupkg SHA-256"):
             self.verify(data, artifact)

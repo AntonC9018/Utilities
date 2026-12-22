@@ -1,4 +1,4 @@
-namespace Anton.Utilities.DependencyInjection;
+namespace Anton.Utilities.DependencyInjection.Helpers;
 
 public static class TypeReflectionHelper
 {

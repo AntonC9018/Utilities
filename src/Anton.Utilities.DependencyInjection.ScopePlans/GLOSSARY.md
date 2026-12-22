@@ -1,4 +1,4 @@
-# Anton.Utilities.DependencyInjection
+# Anton.Utilities.DependencyInjection.ScopePlans
 
 This module and its CommandDotNet wiring give the code doing the work everything it needs through
 its constructor.
