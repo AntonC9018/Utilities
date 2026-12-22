@@ -41,6 +41,7 @@ services.Add(new ForwardingDescriptor(
 ```
 
 The container disposes a shared instance once for the class itself,
-and once more for each forwarded service it was resolved as, so its `Dispose` must be safe to repeat.
+and once more for each forwarded service it was resolved as,
+so its `Dispose` must be safe to repeat.
 
 [ScopePlans]: https://www.nuget.org/packages/Anton.Utilities.DependencyInjection.ScopePlans
