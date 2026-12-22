@@ -80,6 +80,10 @@ The list of what a handler needs: its seeds, and its initialized values in the o
 loaded. It is worked out from constructors, without creating anything.
 _Avoid_: Dependency graph, recipe
 
+**Root plan**:
+The plan of a handler that nothing registered can open, listed by hand so that a test checks it.
+_Avoid_: Entry plan
+
 **Plan error**:
 A problem in a scope plan that means the handler can never be created, such as a service that is not
 registered.

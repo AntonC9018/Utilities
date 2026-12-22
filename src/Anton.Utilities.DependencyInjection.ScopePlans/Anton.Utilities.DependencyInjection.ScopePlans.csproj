@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(MicrosoftExtensionsDependencyInjectionVersion)" />
     <ProjectReference Include="../Anton.Utilities.DependencyInjection.Helpers/Anton.Utilities.DependencyInjection.Helpers.csproj" />
     <InternalsVisibleTo Include="Anton.Utilities.DependencyInjection.ScopePlans.Tests" />

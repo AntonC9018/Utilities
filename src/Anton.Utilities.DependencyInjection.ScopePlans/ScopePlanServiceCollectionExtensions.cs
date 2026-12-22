@@ -7,7 +7,8 @@ namespace Anton.Utilities.DependencyInjection.ScopePlans;
 public static class ScopePlanServiceCollectionExtensions
 {
     /// <summary>
-    /// Repeated calls are harmless, and it may come before or after the scope values.
+    /// Repeated calls are harmless, and it may come before or after the scope values. Plans read
+    /// <paramref name="services"/> itself, so what is added only to a copy of it is not planned.
     /// </summary>
     public static IServiceCollection AddScopePlans(this IServiceCollection services)
     {
