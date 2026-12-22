@@ -20,57 +20,36 @@ public static class ServiceRegistrationHelper
         ServiceLifetime lifetime)
         where TImplementation : notnull
     {
+        ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(unboundServiceType);
         if (!unboundServiceType.IsGenericTypeDefinition)
         {
             throw new ServiceNotOpenGenericException(unboundServiceType);
         }
         var implementationType = typeof(TImplementation);
-        using var implementedServices = implementationType
+        var implementedServices = implementationType
             .GetImplementationsOfGenericType(unboundServiceType)
-            .GetEnumerator();
-
-        if (!implementedServices.MoveNext())
+            .ToList();
+        if (implementedServices.Count == 0)
         {
             return false;
         }
-
-        var firstImpl = implementedServices.Current;
-
-        if (!implementedServices.MoveNext())
+        bool sharesInstance = implementedServices.Count > 1 && lifetime != ServiceLifetime.Transient;
+        if (!sharesInstance)
         {
-            var descriptor = new ServiceDescriptor(
-                serviceType: firstImpl,
-                implementationType: implementationType,
-                lifetime: lifetime);
-            services.Add(descriptor);
+            foreach (var service in implementedServices)
+            {
+                services.Add(new(serviceType: service, implementationType: implementationType, lifetime));
+            }
             return true;
         }
 
         // Every service forwards to the class's own registration, so one instance serves them all.
+        services.Add(new(serviceType: implementationType, implementationType: implementationType, lifetime));
+        foreach (var service in implementedServices)
         {
-            var descriptor = new ServiceDescriptor(
-                serviceType: implementationType,
-                implementationType: implementationType,
-                lifetime: lifetime);
-            services.Add(descriptor);
+            services.Add(new ForwardingDescriptor(service: service, target: implementationType, lifetime));
         }
-
-        void AddImpl(Type implementedInterface)
-        {
-            var descriptor = new ForwardingDescriptor(
-                service: implementedInterface,
-                target: implementationType,
-                lifetime: lifetime);
-            services.Add(descriptor);
-        }
-
-        AddImpl(firstImpl);
-        do
-        {
-            AddImpl(implementedServices.Current);
-        } while (implementedServices.MoveNext());
-
         return true;
     }
 

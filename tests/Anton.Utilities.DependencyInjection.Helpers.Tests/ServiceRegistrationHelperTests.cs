@@ -62,6 +62,20 @@ public sealed class ServiceRegistrationHelperTests
         }
     }
 
+    /// <summary>Forwarding would make the container dispose each instance twice, and share nothing.</summary>
+    [Fact]
+    public void TransientClassIsNotForwarded()
+    {
+        var services = new ServiceCollection();
+
+        services.RegisterImplementationsOfGenericService<TextAndNumberReader>(
+            unboundServiceType: typeof(IReader<>),
+            lifetime: ServiceLifetime.Transient);
+
+        Assert.Equal(expected: 2, actual: services.Count);
+        Assert.All(services, d => Assert.Equal(expected: typeof(TextAndNumberReader), actual: d.ImplementationType));
+    }
+
     private interface IReader<T>;
 
     private sealed class TextAndNumberReader : IReader<string>, IReader<int>;

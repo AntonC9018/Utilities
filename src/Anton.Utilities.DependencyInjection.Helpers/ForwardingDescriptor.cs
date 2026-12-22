@@ -8,8 +8,8 @@ namespace Anton.Utilities.DependencyInjection.Helpers;
 /// </summary>
 /// <remarks>
 /// With a transient lifetime every resolution makes a new instance, so nothing is shared.
-/// The container disposes what each registration returned, so it disposes a shared instance once for
-/// every service it was resolved as. Make <see cref="IDisposable.Dispose"/> safe to repeat.
+/// The container disposes what each registration returned, so it disposes the instance once for the
+/// target, and once more for every service it was resolved as. Make <see cref="IDisposable.Dispose"/> safe to repeat.
 /// </remarks>
 public sealed class ForwardingDescriptor : ServiceDescriptor
 {
