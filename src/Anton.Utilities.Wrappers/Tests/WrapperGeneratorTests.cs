@@ -276,7 +276,11 @@ public sealed class WrapperGeneratorTests
     private static IEnumerable<MetadataReference> GetReferences()
     {
         var trustedAssemblies = (string) AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;
-        var paths = trustedAssemblies.Split(Path.PathSeparator);
+        // The assembly comes along with the generator, so it isn't among the trusted ones.
+        string attributes = typeof(WrapperAttribute).Assembly.Location;
+        var paths = trustedAssemblies.Split(Path.PathSeparator)
+            .Append(attributes)
+            .Distinct();
         return paths.Select(path => MetadataReference.CreateFromFile(path));
     }
 
