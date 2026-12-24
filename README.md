@@ -1,6 +1,6 @@
 # Anton.Utilities
 
-Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
+Reusable C# helper libraries targeting `net10.0` and Roslyn source generators.
 
 ## Packages
 
@@ -22,6 +22,10 @@ Reusable C# helper libraries targeting `net10.0` and a Roslyn source generator.
   parameters from the container, in one scope per run. Depends only on
   `Anton.Utilities.DependencyInjection.ScopePlans`, `CommandDotNet` and
   `Microsoft.Extensions.DependencyInjection`.
+- **[`Anton.Utilities.LayeredData`][layered-data]** *(prerelease)* —
+  Configs made of layers that override each other, with source generators for the code that merges,
+  checks, serializes and registers them. Depends only on `Anton.Utilities`,
+  `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Options`.
 - **`Anton.Utilities.RichText`** — Rich text AST nodes, `RichTextBuilder`,
   `RichTextInterpolatedStringHandler`, `RichTextFactory`, `RichTextVisitationMap`, and
   `SiblingTracking`. Depends only on `Anton.Utilities`.
@@ -49,4 +53,5 @@ MIT — see [LICENSE](https://github.com/AntonC9018/Utilities/blob/main/LICENSE)
 
 [di-helpers]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.Helpers/README.md
 [di-scopeplans]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.ScopePlans/README.md
+[layered-data]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.LayeredData/README.md
 [di-commanddotnet]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.CommandDotNet/README.md
