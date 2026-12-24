@@ -17,7 +17,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor NoUnsetValue = Error(
         id: "AUL0003",
         title: "Property can't be left unset",
-        message: "'{0}' always has a value, so a layer can't leave it unset; make it nullable, required, or an optional wrapper");
+        message: "'{0}' always has a value, so a layer can't leave it unset; make it {1}");
 
     public static readonly DiagnosticDescriptor ItemsWithoutKey = Error(
         id: "AUL0004",
@@ -91,8 +91,8 @@ internal static class Diagnostics
 
     public static readonly DiagnosticDescriptor RoleHasNoEffect = Warning(
         id: "AUL0018",
-        title: "Method is never called",
-        message: "'{0}' is never called: {1}");
+        title: "Member has no effect",
+        message: "'{0}' has no effect: {1}");
 
     public static readonly DiagnosticDescriptor ValidationAttribute = Error(
         id: "AUL0019",
@@ -102,7 +102,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor JsonAttribute = Error(
         id: "AUL0020",
         title: "Unsupported JSON attribute",
-        message: "[{0}] on '{1}' isn't supported by the generated serialization");
+        message: "[{0}] on '{1}' isn't supported by the generated serialization, or names a converter that generated code can't create");
 
     public static readonly DiagnosticDescriptor HierarchyMember = Error(
         id: "AUL0021",
@@ -112,7 +112,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor HandwrittenNotUsable = Warning(
         id: "AUL0022",
         title: "Implementation isn't registered",
-        message: "'{0}' isn't registered, because {1}; register it by hand");
+        message: "'{0}' isn't registered, because {1}");
 
     public static readonly DiagnosticDescriptor HandwrittenDuplicate = Error(
         id: "AUL0023",
@@ -123,6 +123,16 @@ internal static class Diagnostics
         id: "AUL0024",
         title: "Invalid registration method name",
         message: "'{0}' can't be a part of a method name");
+
+    public static readonly DiagnosticDescriptor DuplicateName = Error(
+        id: "AUL0025",
+        title: "Several types with one serialized name",
+        message: "'{0}' and '{1}' are both saved as '{2}'; rename one of them");
+
+    public static readonly DiagnosticDescriptor NotReadable = Warning(
+        id: "AUL0026",
+        title: "Saved values can't be read back",
+        message: "'{0}' can't be read back after it is saved: {1}");
 
     private static DiagnosticDescriptor Error(
         string id,

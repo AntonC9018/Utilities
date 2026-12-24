@@ -1,3 +1,4 @@
+using System.Text;
 using Anton.Utilities.LayeredData.Tests.Sample;
 using Anton.Utilities.LayeredData.TreeEnumeration;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +42,23 @@ internal sealed class TestTree : IDisposable
         var ret = provider.Get();
         Assert.NotNull(ret);
         return ret;
+    }
+
+    /// <summary>Saves the values set at the root.</summary>
+    public async Task<string> Write()
+    {
+        var serializer = Services.GetRequiredService<TreeSerializer>();
+        using var output = new MemoryStream();
+        await serializer.SerializeValues(layers: [Root.Node], output: output);
+        return Encoding.UTF8.GetString(output.ToArray());
+    }
+
+    public async Task ReadIntoRoot(string json)
+    {
+        var serializer = Services.GetRequiredService<TreeSerializer>();
+        byte[] bytes = Encoding.UTF8.GetBytes(json);
+        using var input = new MemoryStream(bytes);
+        await serializer.DeserializeValues(input: input, findLayer: (_, _) => Root);
     }
 
     public void Dispose()

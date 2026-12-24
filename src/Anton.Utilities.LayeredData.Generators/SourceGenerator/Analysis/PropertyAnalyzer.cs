@@ -27,20 +27,18 @@ internal sealed class PropertyAnalyzer(
         IMethodSymbol? constructor,
         bool isMerged)
     {
+        bool isConfig = type.HasAttribute(LayeredDataNames.LayeredData);
         var symbols = new List<IPropertySymbol>();
         foreach (var current in type.SelfAndBases().Reverse())
         {
             ReportFields(current);
-            foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
+            foreach (var member in current.GetMembers())
             {
-                if (!TakesPart(property))
+                RemoveReplaced(properties: symbols, member: member);
+                if (member is IPropertySymbol property && TakesPart(property))
                 {
-                    continue;
+                    symbols.Add(property);
                 }
-
-                // A derived class can override or hide a property.
-                symbols.RemoveAll(x => x.Name == property.Name);
-                symbols.Add(property);
             }
         }
 
@@ -48,8 +46,27 @@ internal sealed class PropertyAnalyzer(
             .Select(x => Model(
                 property: x,
                 constructor: constructor,
+                isConfig: isConfig,
                 isMerged: isMerged))
             .ToImmutableArray();
+    }
+
+    private void RemoveReplaced(List<IPropertySymbol> properties, ISymbol member)
+    {
+        int index = properties.FindIndex(x => x.Name == member.Name);
+        if (index < 0)
+        {
+            return;
+        }
+
+        if (!member.IsOverride)
+        {
+            diagnostics.Report(
+                descriptor: Diagnostics.NotSettable,
+                symbol: properties[index],
+                arguments: $"'{member.ContainingType.Name}' hides it; rename one of them");
+        }
+        properties.RemoveAt(index);
     }
 
     private void ReportFields(INamedTypeSymbol type)
@@ -106,7 +123,7 @@ internal sealed class PropertyAnalyzer(
         {
             problem = "its getter isn't accessible";
         }
-        else if (property.Type.TypeKind == TypeKind.Error)
+        else if (property.Type.IsIncomplete())
         {
             problem = "its type isn't declared where the generator can see it";
         }
@@ -134,15 +151,18 @@ internal sealed class PropertyAnalyzer(
     private PropertyModel Model(
         IPropertySymbol property,
         IMethodSymbol? constructor,
+        bool isConfig,
         bool isMerged)
     {
         var value = property.Type.WithoutNullable();
         var collection = Collections.Find(value);
         var wrapper = types.Wrappers.Find(value);
+        var mergeMethod = MergeMethodOf(property);
         var shape = ShapeOf(
             property: property,
             value: value,
-            collection: collection);
+            collection: collection,
+            isMerged: isMerged && mergeMethod is null);
         var unset = UnsetFormOf(
             property: property,
             constructor: constructor,
@@ -154,25 +174,30 @@ internal sealed class PropertyAnalyzer(
             ReportUnset(
                 property: property,
                 unset: unset,
-                wrapper: wrapper);
+                wrapper: wrapper,
+                isConfig: isConfig);
         }
 
         bool isOnlyCustomMerger = IsOnlyCustomMerger(value);
+        bool isGeneratedMerge = shape == MergeShape.Operations && !types.HasHandwrittenMerger(value);
+        bool isKeyedList = isGeneratedMerge && collection is not null;
         return new(
             Symbol: property,
             Value: value,
             Unset: unset,
             Shape: shape,
             CopiesWithOperations: shape == MergeShape.Operations && !isOnlyCustomMerger,
+            IsKeyedList: isKeyedList,
             Collection: collection,
             Wrapper: wrapper,
-            MergeMethod: MergeMethodOf(property));
+            MergeMethod: mergeMethod);
     }
 
     private MergeShape ShapeOf(
         IPropertySymbol property,
         ITypeSymbol value,
-        CollectionModel? collection)
+        CollectionModel? collection,
+        bool isMerged)
     {
         if (property.HasAttribute(LayeredDataNames.Immutable))
         {
@@ -190,25 +215,37 @@ internal sealed class PropertyAnalyzer(
 
         if (collection is not null)
         {
-            return CollectionShapeOf(property: property, collection: collection);
+            return CollectionShapeOf(
+                property: property,
+                collection: collection,
+                isMerged: isMerged);
         }
 
+        ReportOpenValue(property: property, value: value);
         if (value is INamedTypeSymbol named && types.IsLayered(named))
         {
             uses.UseLayered(named);
             return MergeShape.Operations;
         }
-
-        bool isOpen = value.TypeKind == TypeKind.Interface
-            || value is { TypeKind: TypeKind.Class, IsAbstract: true };
-        if (isOpen && MustSayHowItMerges(value))
-        {
-            diagnostics.Report(
-                descriptor: Diagnostics.AbstractValue,
-                symbol: property,
-                arguments: value.Name);
-        }
         return MergeShape.Replace;
+    }
+
+    /// <summary>What a derived type adds would be lost, because nothing says how to find it.</summary>
+    private void ReportOpenValue(IPropertySymbol property, ITypeSymbol value)
+    {
+        bool isAbstract = value.TypeKind == TypeKind.Interface
+            || value is { TypeKind: TypeKind.Class, IsAbstract: true };
+        bool isOpen = isAbstract || types.HasDerivedTypes(value);
+        bool isHandled = LayeredTypes.IsHierarchyRoot(value) || !MustSayHowItMerges(value);
+        if (!isOpen || isHandled)
+        {
+            return;
+        }
+
+        diagnostics.Report(
+            descriptor: Diagnostics.AbstractValue,
+            symbol: property,
+            arguments: value.Name);
     }
 
     // Other projects and the base library decide for themselves what is immutable.
@@ -233,7 +270,10 @@ internal sealed class PropertyAnalyzer(
         return true;
     }
 
-    private MergeShape CollectionShapeOf(IPropertySymbol property, CollectionModel collection)
+    private MergeShape CollectionShapeOf(
+        IPropertySymbol property,
+        CollectionModel collection,
+        bool isMerged)
     {
         var item = collection.Item;
         if (collection.Kind == CollectionKind.Unsupported)
@@ -245,23 +285,54 @@ internal sealed class PropertyAnalyzer(
             return MergeShape.Replace;
         }
 
-        bool isLayered = types.IsLayered(item);
-        bool hasKey = HasKey(item);
-        if (!isLayered && !hasKey)
+        if (!collection.IsCopied && Collections.Find(item.WithoutNullable()) is { IsCopied: true })
         {
-            if (collection.IsCopied)
-            {
-                return MergeShape.ReplaceCopy;
-            }
+            string name = item.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+            diagnostics.Report(
+                descriptor: Diagnostics.UnsupportedCollection,
+                symbol: property,
+                arguments: $"nothing copies the '{name}' inside a read-only collection");
             return MergeShape.Replace;
         }
 
-        if (collection.Kind != CollectionKind.List || !item.IsReferenceType)
+        var innermost = Innermost(item);
+        if (Collections.Find(innermost) is not null)
+        {
+            string name = innermost.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+            diagnostics.Report(
+                descriptor: Diagnostics.UnsupportedCollection,
+                symbol: property,
+                arguments: $"nothing copies the '{name}' inside it");
+            return MergeShape.Replace;
+        }
+
+        bool isLayered = types.IsLayered(innermost);
+        bool hasKey = HasKey(item);
+        var copied = collection.IsCopied ? MergeShape.ReplaceCopy : MergeShape.Replace;
+        if (!isLayered && !hasKey)
+        {
+            return copied;
+        }
+
+        ReportOpenValue(property: property, value: innermost);
+        if (!isMerged && collection.IsCopied)
+        {
+            // Handwritten code merges it, so its items only have to be copied.
+            if (innermost is INamedTypeSymbol used && isLayered)
+            {
+                uses.UseLayered(used);
+            }
+            return copied;
+        }
+
+        bool isClass = item.IsReferenceType && Collections.Find(item) is null;
+        bool isListOfClasses = isClass && collection.Kind == CollectionKind.List;
+        if (!isListOfClasses)
         {
             diagnostics.Report(
                 descriptor: Diagnostics.UnsupportedCollection,
                 symbol: property,
-                arguments: $"only a List of classes can merge '{item.Name}' items by their key");
+                arguments: $"only a List of classes can merge '{innermost.Name}' items by their key");
             return MergeShape.Replace;
         }
 
@@ -273,15 +344,19 @@ internal sealed class PropertyAnalyzer(
         return MergeShape.Operations;
     }
 
+    /// <summary>What the innermost collections of a type hold, or an unsupported collection.</summary>
+    private static ITypeSymbol Innermost(ITypeSymbol type)
+    {
+        var ret = type.WithoutNullable();
+        while (Collections.Find(ret) is { Kind: not CollectionKind.Unsupported } collection)
+        {
+            ret = collection.Item.WithoutNullable();
+        }
+        return ret;
+    }
+
     private void ReportItemsWithoutKey(IPropertySymbol property, ITypeSymbol item)
     {
-        // Another project can have a handwritten comparer that isn't visible here. If it has none,
-        // merging the list throws.
-        if (!types.IsOwn(item))
-        {
-            return;
-        }
-
         if (!LayeredTypes.IsHierarchyRoot(item))
         {
             diagnostics.Report(
@@ -291,9 +366,10 @@ internal sealed class PropertyAnalyzer(
             return;
         }
 
+        // Merging a member of another project without a key throws.
         foreach (var member in OwnMembersOf(item))
         {
-            bool hasKey = types.HasHandwrittenKey(member) || keys.Find(member) is not null;
+            bool hasKey = types.HasRegisteredKey(member) || keys.Find(member) is not null;
             if (!hasKey)
             {
                 diagnostics.Report(
@@ -314,7 +390,7 @@ internal sealed class PropertyAnalyzer(
 
     private bool HasKey(ITypeSymbol item)
     {
-        if (types.HasHandwrittenKey(item))
+        if (types.HasRegisteredKey(item))
         {
             return true;
         }
@@ -327,7 +403,7 @@ internal sealed class PropertyAnalyzer(
         return false;
     }
 
-    private static bool IsNullable(IPropertySymbol property)
+    public static bool IsNullable(IPropertySymbol property)
     {
         if (property.Type.TryGetNullableValue(out _))
         {
@@ -361,18 +437,24 @@ internal sealed class PropertyAnalyzer(
             return UnsetForm.OptionalWrapper;
         }
 
-        bool isAlwaysSet = property.IsRequired || property.HasAttribute(LayeredDataNames.Key);
-        if (isAlwaysSet || IsSetByConstructor(property: property, constructor: constructor))
-        {
-            return UnsetForm.Never;
-        }
-
         if (collection is { Kind: not CollectionKind.Unsupported })
         {
             return UnsetForm.EmptyCollection;
         }
 
-        if (shape == MergeShape.Operations && types.IsLayered(property.Type))
+        bool isAlwaysSet = property.IsRequired || property.HasAttribute(LayeredDataNames.Key);
+        if (isAlwaysSet || IsSetByConstructor(property: property, constructor: constructor))
+        {
+            // Generated code creates objects without their values, so references can still be null.
+            if (property.Type.IsReferenceType)
+            {
+                return UnsetForm.Null;
+            }
+            return UnsetForm.Never;
+        }
+
+        bool isMerged = shape == MergeShape.Operations && types.IsLayered(property.Type);
+        if (isMerged && !LayeredTypes.IsHierarchyRoot(property.Type))
         {
             return UnsetForm.EmptyObject;
         }
@@ -398,14 +480,11 @@ internal sealed class PropertyAnalyzer(
     private void ReportUnset(
         IPropertySymbol property,
         UnsetForm unset,
-        WrapperModel? wrapper)
+        WrapperModel? wrapper,
+        bool isConfig)
     {
-        var initializer = property.DeclaringSyntaxReferences
-            .Select(x => x.GetSyntax(cancellationToken))
-            .OfType<PropertyDeclarationSyntax>()
-            .Select(x => x.Initializer?.Value)
-            .FirstOrDefault(x => x is not null);
-        bool startsNull = initializer is not null && IsNull(initializer);
+        var initializer = InitializerOf(property);
+        bool startsNull = initializer is not null && StartingValues.IsNull(initializer);
         bool canStartNull = unset is UnsetForm.Null or UnsetForm.Never || !property.Type.IsReferenceType;
         if (startsNull && !canStartNull)
         {
@@ -415,26 +494,46 @@ internal sealed class PropertyAnalyzer(
 
         if (unset == UnsetForm.Undefined)
         {
-            diagnostics.Report(descriptor: Diagnostics.NoUnsetValue, symbol: property);
+            diagnostics.Report(
+                descriptor: Diagnostics.NoUnsetValue,
+                symbol: property,
+                arguments: "nullable, required, or an optional wrapper");
+            return;
+        }
+
+        bool isAlwaysDefault = isConfig && unset == UnsetForm.Never;
+        if (isAlwaysDefault)
+        {
+            // Every layer starts with an object that nobody gave values to.
+            diagnostics.Report(
+                descriptor: Diagnostics.NoUnsetValue,
+                symbol: property,
+                arguments: "nullable, or an optional wrapper");
+            return;
+        }
+
+        bool hasNoValue = initializer is null || startsNull;
+        bool startsDefault = hasNoValue || StartingValues.IsPlainNew(initializer!);
+        if (startsDefault && wrapper is { HasCustomSentinel: true, Optional: { } optional } && unset == UnsetForm.OptionalWrapper)
+        {
+            diagnostics.Report(
+                descriptor: Diagnostics.OptionalNeedsStartingValue,
+                symbol: property,
+                arguments: optional.Name);
             return;
         }
 
         if (initializer is null)
         {
-            if (unset == UnsetForm.OptionalWrapper && wrapper!.HasCustomSentinel)
-            {
-                diagnostics.Report(
-                    descriptor: Diagnostics.OptionalNeedsStartingValue,
-                    symbol: property,
-                    arguments: wrapper.Optional!.Name);
-            }
             return;
         }
 
         bool hidesUpperLayers = unset switch
         {
             UnsetForm.Null => !startsNull,
-            UnsetForm.EmptyCollection => HasItems(initializer),
+            UnsetForm.OptionalWrapper => !startsDefault && !StartingValues.IsNamed(initializer, name: "Null"),
+            UnsetForm.EmptyCollection => StartingValues.HasItems(initializer, compilation: compilation, cancellationToken: cancellationToken),
+            UnsetForm.EmptyObject => !StartingValues.IsPlainNew(initializer),
             _ => false,
         };
         if (hidesUpperLayers)
@@ -443,37 +542,13 @@ internal sealed class PropertyAnalyzer(
         }
     }
 
-    private static bool IsNull(ExpressionSyntax expression)
+    private ExpressionSyntax? InitializerOf(IPropertySymbol property)
     {
-        if (expression is PostfixUnaryExpressionSyntax { RawKind: (int) SyntaxKind.SuppressNullableWarningExpression } suppressed)
-        {
-            if (IsNull(suppressed.Operand))
-            {
-                return true;
-            }
-
-            return false;
-        }
-
-        if (expression.Kind()
-           is SyntaxKind.NullLiteralExpression
-           or SyntaxKind.DefaultLiteralExpression
-           or SyntaxKind.DefaultExpression)
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    private static bool HasItems(ExpressionSyntax expression)
-    {
-        return expression switch
-        {
-            CollectionExpressionSyntax collection => collection.Elements.Count > 0,
-            BaseObjectCreationExpressionSyntax creation => creation.Initializer?.Expressions.Count > 0,
-            _ => false,
-        };
+        return property.DeclaringSyntaxReferences
+            .Select(x => x.GetSyntax(cancellationToken))
+            .OfType<PropertyDeclarationSyntax>()
+            .Select(x => x.Initializer?.Value)
+            .FirstOrDefault(x => x is not null);
     }
 
     private IMethodSymbol? MergeMethodOf(IPropertySymbol property)

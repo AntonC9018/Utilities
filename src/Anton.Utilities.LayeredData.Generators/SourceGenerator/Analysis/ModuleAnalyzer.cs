@@ -22,6 +22,7 @@ internal sealed class ModuleAnalyzer : ITypeUses
 
     private readonly Queue<INamedTypeSymbol> _pending = new();
     private readonly HashSet<INamedTypeSymbol> _seen = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<INamedTypeSymbol, bool> _usable = new(SymbolEqualityComparer.Default);
     private readonly HashSet<ITypeSymbol> _listItems = new(SymbolEqualityComparer.Default);
     private readonly List<ITypeSymbol> _orderedListItems = [];
 
@@ -37,8 +38,16 @@ internal sealed class ModuleAnalyzer : ITypeUses
     /// <summary>Returns null when the project has no layered data.</summary>
     public ModuleModel? Analyze()
     {
-        var allTypes = _compilation.Assembly.GlobalNamespace
+        var unordered = _compilation.Assembly.GlobalNamespace
             .AllTypes()
+            .ToArray();
+        // Most edits happen in projects without layered data, so this has to be quick.
+        if (!unordered.Any(UsesLayeredData))
+        {
+            return null;
+        }
+
+        var allTypes = unordered
             .OrderBy(keySelector: x => x.ToDisplayString(), comparer: StringComparer.Ordinal)
             .ToArray();
         var hierarchies = new HierarchyAnalyzer(compilation: _compilation, diagnostics: _diagnostics);
@@ -50,17 +59,11 @@ internal sealed class ModuleAnalyzer : ITypeUses
             .Where(IsMarked)
             .ToArray();
 
-        bool hasTypes = !roots.IsEmpty || !members.IsEmpty || marked.Length > 0;
-        bool isEmpty = !hasTypes && handwritten.IsEmpty && _diagnostics.IsEmpty;
-        if (isEmpty)
-        {
-            return null;
-        }
-
         string registrationMethod = RegistrationMethodName();
         var types = new LayeredTypes(
             compilation: _compilation,
             registrationMethod: registrationMethod,
+            ownTypes: allTypes,
             handwritten: handwritten);
         var properties = new PropertyAnalyzer(
             compilation: _compilation,
@@ -70,7 +73,13 @@ internal sealed class ModuleAnalyzer : ITypeUses
             uses: this,
             cancellationToken: _cancellationToken);
 
-        var configs = Configs(types: allTypes, handwritten: handwritten);
+        var configs = Configs(ownTypes: allTypes, types: types);
+        ReportDuplicateNames(configs: configs, members: members);
+        foreach (var type in allTypes)
+        {
+            ReportUnusedBuilt(type);
+            ReportSeveralBuilt(type: type, types: types);
+        }
         foreach (var type in marked.Concat(members.Select(x => x.Type))
             .Where(x => !LayeredTypes.IsImmutable(x)))
         {
@@ -97,17 +106,19 @@ internal sealed class ModuleAnalyzer : ITypeUses
             .Concat(_orderedListItems.OfType<INamedTypeSymbol>())
             .Concat(members.Select(x => x.Type))
             .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
+            .Where(x => types.IsOwn(x) || !types.HasRegisteredKey(x))
             .Select(_keys.Find)
             .OfType<KeyModel>()
             .ToImmutableArray();
 
         var built = BuiltModels(
             layered: layered,
-            handwritten: handwritten,
+            types: types,
             properties: properties);
         var json = new JsonAnalyzer(
             compilation: _compilation,
             types: types,
+            layered: layered,
             diagnostics: _diagnostics,
             cancellationToken: _cancellationToken);
         var jsonForms = json.Analyze(layered
@@ -160,6 +171,108 @@ internal sealed class ModuleAnalyzer : ITypeUses
         }
     }
 
+    private static bool UsesLayeredData(INamedTypeSymbol type)
+    {
+        bool isMarked = type.GetAttributes().Any(x => IsRuntime(x.AttributeClass));
+        if (isMarked || type.AllInterfaces.Any(IsRuntime))
+        {
+            return true;
+        }
+
+        if (LayeredTypes.HierarchyRootsOf(type).Any())
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsRuntime(INamedTypeSymbol? type)
+    {
+        return type?.ContainingNamespace?.ToDisplayString() == LayeredDataNames.Namespace;
+    }
+
+    /// <summary>Two types can't share a name in the serialized form.</summary>
+    private void ReportDuplicateNames(
+        ImmutableArray<ConfigModel> configs,
+        ImmutableArray<HierarchyMemberModel> members)
+    {
+        var names = new Dictionary<string, INamedTypeSymbol>();
+        foreach (var config in configs)
+        {
+            ReportDuplicateName(
+                names: names,
+                name: config.Key,
+                type: config.Type);
+        }
+
+        foreach (var hierarchy in members.GroupBy<HierarchyMemberModel, INamedTypeSymbol>(
+            keySelector: x => x.Root,
+            comparer: SymbolEqualityComparer.Default))
+        {
+            names.Clear();
+            foreach (var member in hierarchy)
+            {
+                ReportDuplicateName(
+                    names: names,
+                    name: member.Type.Name,
+                    type: member.Type);
+            }
+        }
+    }
+
+    private void ReportDuplicateName(
+        Dictionary<string, INamedTypeSymbol> names,
+        string name,
+        INamedTypeSymbol type)
+    {
+        if (!names.TryGetValue(key: name, value: out var other))
+        {
+            names.Add(key: name, value: type);
+            return;
+        }
+
+        _diagnostics.ReportAt(
+            descriptor: Diagnostics.DuplicateName,
+            symbol: type,
+            arguments: [type.ToDisplayString(), other.ToDisplayString(), name]);
+    }
+
+    private void ReportUnusedBuilt(INamedTypeSymbol type)
+    {
+        bool isReplaced = LayeredTypes.IsImmutable(type) || LayeredTypes.IsHierarchyRoot(type);
+        if (!isReplaced || !type.HasAttribute(LayeredDataNames.Built))
+        {
+            return;
+        }
+
+        _diagnostics.Report(
+            descriptor: Diagnostics.UnsupportedType,
+            symbol: type,
+            arguments: "[Built] is for classes whose properties merge; remove it, or map the class with an IDataMapper");
+    }
+
+    private static bool IsInGeneric(INamedTypeSymbol type)
+    {
+        return type
+            .SelfAndOuterTypes()
+            .Any(x => x.IsGenericType);
+    }
+
+    private void ReportSeveralBuilt(INamedTypeSymbol type, LayeredTypes types)
+    {
+        bool isConfig = type.HasAttribute(LayeredDataNames.LayeredData);
+        if (isConfig || types.HandwrittenBuiltOf(type).Length < 2)
+        {
+            return;
+        }
+
+        _diagnostics.Report(
+            descriptor: Diagnostics.UnsupportedType,
+            symbol: type,
+            arguments: "several mappers read it, so nothing says which one a property uses");
+    }
+
     private static bool IsMarked(INamedTypeSymbol type)
     {
         return Marks.Any(type.HasAttribute);
@@ -192,12 +305,10 @@ internal sealed class ModuleAnalyzer : ITypeUses
         return $"Add{identifier}";
     }
 
-    private ImmutableArray<ConfigModel> Configs(
-        IEnumerable<INamedTypeSymbol> types,
-        ImmutableArray<HandwrittenModel> handwritten)
+    private ImmutableArray<ConfigModel> Configs(IEnumerable<INamedTypeSymbol> ownTypes, LayeredTypes types)
     {
         var ret = ImmutableArray.CreateBuilder<ConfigModel>();
-        foreach (var type in types)
+        foreach (var type in ownTypes)
         {
             if (type.FindAttribute(LayeredDataNames.LayeredData) is not { } attribute)
             {
@@ -216,44 +327,44 @@ internal sealed class ModuleAnalyzer : ITypeUses
                     descriptor: Diagnostics.UnsupportedType,
                     symbol: type,
                     arguments: "it is immutable, so its layers would only replace each other");
+                continue;
+            }
+
+            if (!IsUsable(type))
+            {
+                continue;
             }
 
             ret.Add(new(
                 Type: type,
                 Key: attribute.NamedValue("Key") as string ?? type.Name,
-                HandwrittenBuilt: HandwrittenBuilt(type: type, handwritten: handwritten)));
+                HandwrittenBuilt: HandwrittenBuilt(type: type, types: types)));
         }
         return ret.ToImmutable();
     }
 
     private ImmutableArray<INamedTypeSymbol> HandwrittenBuilt(
         INamedTypeSymbol type,
-        ImmutableArray<HandwrittenModel> handwritten)
+        LayeredTypes types)
     {
-        var ret = MapperTargets(type: type, handwritten: handwritten)
+        // DataProvider<T> takes no other targets, so nothing has to be added to them.
+        var targets = types.HandwrittenBuiltOf(type)
             .OfType<INamedTypeSymbol>()
-            .Where(x => x.ContainingAssembly.Is(_compilation.Assembly))
-            .ToImmutableArray();
-        foreach (var built in ret)
+            .Where(types.IsOwn)
+            .Where(x => x.TypeKind == TypeKind.Class && !IsInGeneric(x));
+        var ret = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
+        foreach (var built in targets)
         {
             bool canBeRead = built.SelfAndOuterTypes()
                 .All(x => x.IsPartial(_cancellationToken));
             if (!canBeRead)
             {
                 _diagnostics.Report(descriptor: Diagnostics.NotPartial, symbol: built);
+                continue;
             }
+            ret.Add(built);
         }
-        return ret;
-    }
-
-    private static IEnumerable<ITypeSymbol> MapperTargets(
-        INamedTypeSymbol type,
-        ImmutableArray<HandwrittenModel> handwritten)
-    {
-        return handwritten
-            .Select(x => x.Service)
-            .Where(x => x.TypeArguments.Length == 2 && x.TypeArguments[0].Is(type))
-            .Select(x => x.TypeArguments[1]);
+        return ret.ToImmutable();
     }
 
     private ImmutableArray<LayeredTypeModel> LayeredModels(LayeredTypes types, PropertyAnalyzer properties)
@@ -263,12 +374,14 @@ internal sealed class ModuleAnalyzer : ITypeUses
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var type = _pending.Dequeue();
+            _diagnostics.Owner = type;
             if (!IsUsable(type))
             {
                 continue;
             }
 
-            var roles = _roles.Analyze(type);
+            bool hasGeneratedBuilt = LayeredTypes.CanHaveBuilt(type) && types.HandwrittenBuiltOf(type).IsEmpty;
+            var roles = _roles.Analyze(type: type, hasGeneratedBuilt: hasGeneratedBuilt);
             var constructor = Constructor(type);
             bool isCreated = roles.Empty is not null || types.HasHandwrittenOperations(type);
             if (constructor is null && !isCreated)
@@ -277,12 +390,17 @@ internal sealed class ModuleAnalyzer : ITypeUses
             }
 
             bool hasMerger = types.HasHandwrittenMerger(type);
-            bool isHandwritten = hasMerger && types.HasHandwrittenOperations(type);
-            var analyzer = isHandwritten ? SilentPropertyAnalyzer(types) : properties;
+            bool hasOperations = types.HasHandwrittenOperations(type);
+            bool isHandwritten = hasMerger && hasOperations;
+            bool isCollection = !isHandwritten && ReportCollection(type);
+            bool hasOwnMerge = hasMerger || roles.Merge is not null;
+            bool hasOwnCopy = hasOperations || roles.Copy is not null;
+            bool isReplaced = hasOwnMerge && hasOwnCopy;
+            var analyzer = isReplaced || isCollection ? SilentPropertyAnalyzer(types) : properties;
             var typeProperties = analyzer.Analyze(
                     type: type,
                     constructor: constructor,
-                    isMerged: !hasMerger && roles.Merge is null);
+                    isMerged: !hasOwnMerge);
             var model = new LayeredTypeModel(
                 Type: type,
                 IsHandwritten: isHandwritten,
@@ -291,7 +409,24 @@ internal sealed class ModuleAnalyzer : ITypeUses
                 Constructor: constructor);
             ret.Add(model);
         }
+        _diagnostics.Owner = null;
         return ret.ToImmutable();
+    }
+
+    /// <summary>The generated operations only see properties, so the items would be lost.</summary>
+    private bool ReportCollection(INamedTypeSymbol type)
+    {
+        bool isCollection = type.AllInterfaces.Any(x => x.SpecialType == SpecialType.System_Collections_IEnumerable);
+        if (!isCollection)
+        {
+            return false;
+        }
+
+        _diagnostics.Report(
+            descriptor: Diagnostics.UnsupportedType,
+            symbol: type,
+            arguments: "it is a collection itself; keep the collection in a property, or put [Immutable] on the class");
+        return true;
     }
 
     /// <summary>
@@ -323,8 +458,18 @@ internal sealed class ModuleAnalyzer : ITypeUses
 
     private bool IsUsable(INamedTypeSymbol type)
     {
+        if (!_usable.TryGetValue(key: type, value: out bool ret))
+        {
+            ret = CheckUsable(type);
+            _usable.Add(key: type, value: ret);
+        }
+        return ret;
+    }
+
+    private bool CheckUsable(INamedTypeSymbol type)
+    {
         string? problem = null;
-        if (type.TypeKind != TypeKind.Class || type.IsAbstract)
+        if (type.TypeKind != TypeKind.Class || type.IsAbstract || type.IsStatic)
         {
             problem = "it has to be a class that isn't abstract or static";
         }
@@ -358,7 +503,12 @@ internal sealed class ModuleAnalyzer : ITypeUses
         var withoutParameters = type.InstanceConstructors.FirstOrDefault(x => x.Parameters.IsEmpty);
         if (withoutParameters is not null)
         {
-            return withoutParameters;
+            if (!type.CanLoseConstructor())
+            {
+                return withoutParameters;
+            }
+
+            return null;
         }
 
         if (!type.IsRecord)
@@ -385,7 +535,7 @@ internal sealed class ModuleAnalyzer : ITypeUses
 
     private ImmutableArray<BuiltModel> BuiltModels(
         ImmutableArray<LayeredTypeModel> layered,
-        ImmutableArray<HandwrittenModel> handwritten,
+        LayeredTypes types,
         PropertyAnalyzer properties)
     {
         var analyzer = new BuiltAnalyzer(
@@ -397,30 +547,25 @@ internal sealed class ModuleAnalyzer : ITypeUses
         foreach (var model in layered)
         {
             var type = model.Type;
-            bool isHandwritten = MapperTargets(type: type, handwritten: handwritten)
-                .Any();
-            bool isMarked = type.HasAttribute(LayeredDataNames.LayeredData) || type.HasAttribute(LayeredDataNames.Built);
-            if (isMarked && !isHandwritten)
+            bool isHandwritten = !types.HandwrittenBuiltOf(type).IsEmpty;
+            if (!isHandwritten && LayeredTypes.CanHaveBuilt(type))
             {
                 // The types around a config are already checked.
                 if (!type.HasAttribute(LayeredDataNames.LayeredData))
                 {
                     ReportOuterTypes(type);
                 }
-                ret.Add(analyzer.Analyze(model));
+                if (analyzer.Analyze(model) is { } built)
+                {
+                    ret.Add(built);
+                }
                 continue;
             }
 
-            if (model.Roles.Validate is { } validate)
-            {
-                string reason = isHandwritten
-                    ? "the handwritten mapper has to check the values itself"
-                    : $"'{type.Name}' has no built class; put [Built] on it";
-                _diagnostics.Report(
-                    descriptor: Diagnostics.RoleHasNoEffect,
-                    symbol: validate,
-                    arguments: reason);
-            }
+            string reason = isHandwritten
+                ? "the handwritten mapper has to do it itself"
+                : $"'{type.Name}' has no built class; put [Built] on it";
+            analyzer.ReportUnused(source: model, reason: reason);
         }
         return ret.ToImmutable();
     }

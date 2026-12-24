@@ -90,6 +90,13 @@ internal sealed class KeyAnalyzer(Compilation compilation, DiagnosticBag diagnos
                     symbol: type,
                     arguments: $"its key '{member.Name}' is a collection, and two of them are never equal");
             }
+            else if (ComparesByReference(part.Type))
+            {
+                diagnostics.Report(
+                    descriptor: Diagnostics.UnsupportedType,
+                    symbol: type,
+                    arguments: $"its key '{member.Name}' is a class whose objects only equal themselves; make '{part.Type.Name}' a record");
+            }
             parts.Add(part);
         }
 
@@ -102,6 +109,33 @@ internal sealed class KeyAnalyzer(Compilation compilation, DiagnosticBag diagnos
                 arguments: "[Key]: a method with [Key] has to be the only one");
         }
         return parts.ToImmutable();
+    }
+
+    private static bool ComparesByReference(ITypeSymbol type)
+    {
+        // What derives from an abstract class can still say how it compares.
+        bool isPlainClass = type is INamedTypeSymbol
+        {
+            TypeKind: TypeKind.Class,
+            IsRecord: false,
+            IsAbstract: false,
+            SpecialType: SpecialType.None,
+        };
+        if (!isPlainClass)
+        {
+            return false;
+        }
+
+        bool overridesEquals = ((INamedTypeSymbol) type)
+            .SelfAndBases()
+            .Where(x => x.SpecialType != SpecialType.System_Object)
+            .SelectMany(x => x.GetMembers(nameof(Equals)))
+            .Any(x => x.IsOverride);
+        if (overridesEquals)
+        {
+            return false;
+        }
+        return true;
     }
 
     private KeyPart? Part(INamedTypeSymbol type, ISymbol member)

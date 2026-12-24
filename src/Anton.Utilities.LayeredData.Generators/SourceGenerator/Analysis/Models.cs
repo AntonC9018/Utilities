@@ -19,7 +19,7 @@ internal enum UnsetForm
     /// <summary>An object that sets nothing itself.</summary>
     EmptyObject,
 
-    /// <summary>It can't: keys and required properties are always set.</summary>
+    /// <summary>It can't: whoever creates the object has to give a value.</summary>
     Never,
 
     /// <summary>It can't, although a layer could need to, so only handwritten code can merge it.</summary>
@@ -82,12 +82,14 @@ internal sealed record WrapperModel(
 
 /// <param name="Value">The property type without <see cref="Nullable{T}"/>.</param>
 /// <param name="CopiesWithOperations">Whether the registered operations of the type copy it.</param>
+/// <param name="IsKeyedList">Whether its items merge by their keys.</param>
 internal sealed record PropertyModel(
     IPropertySymbol Symbol,
     ITypeSymbol Value,
     UnsetForm Unset,
     MergeShape Shape,
     bool CopiesWithOperations,
+    bool IsKeyedList,
     CollectionModel? Collection,
     WrapperModel? Wrapper,
     IMethodSymbol? MergeMethod)

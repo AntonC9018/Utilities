@@ -162,6 +162,11 @@ internal sealed class BuiltEmitter(EmissionContext context)
         var types = context.Module.LayeredTypes;
         if (property.Collection is { Kind: not CollectionKind.Unsupported } collection)
         {
+            if (collection.Kind == CollectionKind.ImmutableArray)
+            {
+                value = $"{EmissionContext.Runtime}.LayeredBuild.Created({value})";
+            }
+
             if (types.BuiltNameOf(collection.Item) is null)
             {
                 return value;

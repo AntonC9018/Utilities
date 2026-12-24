@@ -62,12 +62,13 @@ internal sealed class JsonEmitter(EmissionContext context)
         writer.WriteLine($"private static {Metadata}.JsonTypeInfo? {MethodName(form)}({Options} options)");
         using (writer.WriteBlock())
         {
-            string custom = $"{Helper}.FromOptions<{type}>(options)";
             if (form is JsonOptionsForm)
             {
-                writer.WriteLine($"return {custom};");
+                writer.WriteLine($"return {Helper}.FromApplication<{type}>(options);");
                 return;
             }
+
+            string custom = $"{Helper}.FromOptions<{type}>(options)";
 
             writer.WriteLine($"if ({custom} is {{ }} custom)");
             using (writer.WriteBlock())
@@ -182,7 +183,7 @@ internal sealed class JsonEmitter(EmissionContext context)
 
         if (constructor.Parameters.IsEmpty)
         {
-            string created = context.Objects.Create(constructor: constructor, arguments: []);
+            string created = context.Objects.CreateEmpty(constructor);
             writer.WriteLine($"ObjectCreator = static () => {created},");
             return;
         }
@@ -240,16 +241,16 @@ internal sealed class JsonEmitter(EmissionContext context)
             writer.WriteLine("IsPublic = true,");
             writer.WriteLine($"DeclaringType = typeof({symbol.ContainingType.RuntimeName()}),");
             writer.WriteLine($"PropertyName = {Quote(symbol.Name)},");
-            writer.WriteLine($"Getter = static item => (({declaringType}) item).{symbol.EscapedName()},");
+            writer.WriteLine($"Getter = static item => {Getter(property: property, declaringType: declaringType)},");
             if (property.SerializedName is { } name)
             {
                 writer.WriteLine($"JsonPropertyName = {Quote(name)},");
             }
             if (property.IsSet)
             {
-                writer.WriteLine($"Setter = static (item, value) => {Setter(symbol)},");
+                writer.WriteLine($"Setter = static (item, value) => {Setter(property)},");
             }
-            if (property.IgnoreCondition is { } condition)
+            if (IgnoreConditionOf(property) is { } condition)
             {
                 writer.WriteLine($"IgnoreCondition = {Json}.Serialization.JsonIgnoreCondition.{condition},");
             }
@@ -278,12 +279,61 @@ internal sealed class JsonEmitter(EmissionContext context)
         }
         if (property.Converter is { } converter)
         {
-            writer.WriteLine($"{target}.CustomConverter = new {converter.FullName()}();");
+            string method = "Converter";
+            var type = property.Symbol.Type;
+            if (type.TryGetNullableValue(out var value))
+            {
+                method = "NullableConverter";
+                type = value;
+            }
+            writer.WriteLine($"{target}.CustomConverter = {Helper}.{method}<{type.DeclaredName()}>(options, new {converter.FullName()}());");
+        }
+        if (LeavesOut(property) && IsSetExpression(property) is { } isSet)
+        {
+            writer.WriteLine($"{target}.ShouldSerialize = static (_, value) => {isSet};");
         }
     }
 
-    private string Setter(IPropertySymbol symbol)
+    /// <summary>Whether to write nothing when the layer doesn't set the property.</summary>
+    private static bool LeavesOut(JsonPropertyModel property)
     {
+        // Reading an object without a required property fails.
+        return property is { IgnoreCondition: null, IsRequired: false };
+    }
+
+    private static string? IgnoreConditionOf(JsonPropertyModel property)
+    {
+        if (LeavesOut(property) && property.Unset == UnsetForm.Null)
+        {
+            return "WhenWritingNull";
+        }
+        return property.IgnoreCondition;
+    }
+
+    private static string? IsSetExpression(JsonPropertyModel property)
+    {
+        string type = property.Symbol.Type.FullName();
+        return property.Unset switch
+        {
+            UnsetForm.OptionalWrapper => $"value is {type} {{ HasValue: true }}",
+            UnsetForm.EmptyCollection => $"value is {type} {{ {OperationsEmitter.HasItems(property.Collection!)} }}",
+            _ => null,
+        };
+    }
+
+    private static string Getter(JsonPropertyModel property, string declaringType)
+    {
+        string ret = $"(({declaringType}) item).{property.Symbol.EscapedName()}";
+        if (property.Collection?.Kind != CollectionKind.ImmutableArray)
+        {
+            return ret;
+        }
+        return $"{EmissionContext.Runtime}.LayeredBuild.Created({ret})";
+    }
+
+    private string Setter(JsonPropertyModel property)
+    {
+        var symbol = property.Symbol;
         string type = symbol.ContainingType.FullName();
         string target = $"(({type}) item)";
         if (symbol.ContainingType.IsValueType)
@@ -292,10 +342,14 @@ internal sealed class JsonEmitter(EmissionContext context)
             target = $"global::System.Runtime.CompilerServices.Unsafe.Unbox<{type}>(item)";
         }
 
+        bool hasComparer = property.Collection?.Kind is CollectionKind.HashSet or CollectionKind.Dictionary;
+        string value = hasComparer
+            ? $"{Helper}.KeepComparer({target}.{symbol.EscapedName()}, value)!"
+            : "value!";
         string assignment = context.Objects.Assign(
             target: target,
             property: symbol,
-            value: "value!");
+            value: value);
         return assignment.TrimEnd(';');
     }
 

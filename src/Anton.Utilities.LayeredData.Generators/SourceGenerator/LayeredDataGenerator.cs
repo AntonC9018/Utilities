@@ -28,14 +28,21 @@ public sealed class LayeredDataGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var output = context.CompilationProvider.Select(Generate);
-        context.RegisterSourceOutput(output, static (productionContext, output) =>
+
+        // Locations change with every edit, so they are kept apart from the files.
+        var diagnostics = output.Select(static (x, _) => x.Diagnostics);
+        context.RegisterSourceOutput(diagnostics, static (productionContext, diagnostics) =>
         {
-            foreach (var diagnostic in output.Diagnostics)
+            foreach (var diagnostic in diagnostics)
             {
                 productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
             }
+        });
 
-            foreach (var file in output.Files)
+        var files = output.Select(static (x, _) => x.Files);
+        context.RegisterSourceOutput(files, static (productionContext, files) =>
+        {
+            foreach (var file in files)
             {
                 productionContext.AddSource(hintName: file.Name, source: file.Text);
             }

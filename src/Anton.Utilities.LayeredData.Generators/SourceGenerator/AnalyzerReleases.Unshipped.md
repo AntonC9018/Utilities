@@ -19,10 +19,12 @@ AUL0014 | LayeredData | Error | Property hides that it starts null
 AUL0015 | LayeredData | Error | Property needs no default
 AUL0016 | LayeredData | Error | Default value has the wrong type
 AUL0017 | LayeredData | Error | Named method doesn't fit
-AUL0018 | LayeredData | Warning | Method is never called
+AUL0018 | LayeredData | Warning | Member has no effect
 AUL0019 | LayeredData | Error | Unsupported validation attribute
 AUL0020 | LayeredData | Error | Unsupported JSON attribute
 AUL0021 | LayeredData | Error | Unsupported open hierarchy type
 AUL0022 | LayeredData | Warning | Implementation isn't registered
 AUL0023 | LayeredData | Error | Several implementations of one interface
 AUL0024 | LayeredData | Error | Invalid registration method name
+AUL0025 | LayeredData | Error | Several types with one serialized name
+AUL0026 | LayeredData | Warning | Saved values can't be read back

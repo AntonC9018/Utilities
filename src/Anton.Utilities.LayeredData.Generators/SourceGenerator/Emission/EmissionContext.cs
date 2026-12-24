@@ -10,6 +10,10 @@ internal sealed class EmissionContext(ModuleModel module)
 {
     public const string Runtime = "global::" + LayeredDataNames.Namespace;
 
+    // The format escapes parts that are keywords.
+    private static readonly SymbolDisplayFormat NamespaceFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted);
+
     public ModuleModel Module { get; } = module;
     public Naming Naming { get; } = new();
 
@@ -69,9 +73,10 @@ internal sealed class EmissionContext(ModuleModel module)
         writer.WriteFileStart(nullableEnable: true);
         var path = TypeDeclarationPath.FromExisting(type);
         var headers = new List<string>();
-        if (path.Namespace.Length > 0)
+        if (!type.ContainingNamespace.IsGlobalNamespace)
         {
-            headers.Add($"namespace {path.Namespace}");
+            string name = type.ContainingNamespace.ToDisplayString(NamespaceFormat);
+            headers.Add($"namespace {name}");
         }
 
         foreach (var outer in path.ContainingTypes)

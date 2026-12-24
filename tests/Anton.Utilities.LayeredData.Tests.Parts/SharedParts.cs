@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Anton.Utilities.LayeredData.Tests.Parts;
 
 /// <summary>Where a config takes its login from. Replaced whole.</summary>
@@ -37,4 +39,40 @@ public sealed class Limits
 public sealed partial class SharedConfig
 {
     public string? Title { get; set; }
+    public Frame? Frame { get; set; }
+}
+
+/// <summary>Another project derives from it, which this one can't know.</summary>
+[SuppressMessage(category: "Design", checkId: "CR1400", Justification = "A test derives from it.")]
+public class Frame
+{
+    public int? Width { get; set; }
+}
+
+/// <summary>Grows with every layer instead of being replaced.</summary>
+public sealed class Route
+{
+    public List<string> Stops { get; init; } = [];
+}
+
+public sealed class RouteOperations : IMerger<Route>, IBasicOperations<Route>
+{
+    public Route Merge(Route from, Route? into)
+    {
+        into ??= new();
+        into.Stops.AddRange(from.Stops);
+        return into;
+    }
+
+    public Route Empty() => new();
+
+    public Route Copy(Route from)
+    {
+        return new()
+        {
+            Stops = [.. from.Stops],
+        };
+    }
+
+    public Route Reset(Route? item) => new();
 }

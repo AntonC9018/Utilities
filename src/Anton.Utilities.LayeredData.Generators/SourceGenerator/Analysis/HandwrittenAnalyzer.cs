@@ -28,7 +28,11 @@ internal sealed class HandwrittenAnalyzer(Compilation compilation, DiagnosticBag
                 continue;
             }
 
-            foreach (var service in type.AllInterfaces.Where(IsService))
+            // The compiler reports types that don't exist.
+            var services = type.AllInterfaces
+                .Where(IsService)
+                .Where(HasTypes);
+            foreach (var service in services)
             {
                 if (IsUsable(type: type, service: service))
                 {
@@ -37,6 +41,11 @@ internal sealed class HandwrittenAnalyzer(Compilation compilation, DiagnosticBag
             }
         }
         return ret.ToImmutable();
+    }
+
+    private static bool HasTypes(INamedTypeSymbol service)
+    {
+        return service.TypeArguments.All(x => !x.IsIncomplete());
     }
 
     private static bool IsService(INamedTypeSymbol type)
@@ -55,6 +64,10 @@ internal sealed class HandwrittenAnalyzer(Compilation compilation, DiagnosticBag
         else if (!compilation.IsAccessible(type))
         {
             problem = "it isn't accessible";
+        }
+        else if (service.TypeArguments[0].TryGetNullableValue(out var value))
+        {
+            problem = $"it is for '{value.Name}?'; implement the interface for '{value.Name}'";
         }
 
         if (problem is not null)

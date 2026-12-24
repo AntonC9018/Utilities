@@ -30,6 +30,31 @@ internal sealed record GeneratorRun(
     public static GeneratorRun Of(string source, string assemblyName = "Company.Tests")
     {
         var compilation = Compile(source: source, assemblyName: assemblyName);
+        return Of(compilation);
+    }
+
+    /// <summary>Runs over a project that references another one, which has generated code too.</summary>
+    public static GeneratorRun OfReferencing(string dependency, string source)
+    {
+        var compiled = Compile(source: dependency, assemblyName: "Company.Shared");
+        _ = CreateDriver()
+            .RunGeneratorsAndUpdateCompilation(
+                compilation: compiled,
+                outputCompilation: out var updated,
+                diagnostics: out _);
+        using var image = new MemoryStream();
+        var result = updated.Emit(image);
+        Assert.Empty(result.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error));
+
+        image.Position = 0;
+        var reference = MetadataReference.CreateFromStream(image);
+        var compilation = Compile(source)
+            .AddReferences(reference);
+        return Of(compilation);
+    }
+
+    private static GeneratorRun Of(CSharpCompilation compilation)
+    {
         var driver = CreateDriver()
             .RunGeneratorsAndUpdateCompilation(
                 compilation: compilation,
@@ -68,6 +93,13 @@ internal sealed record GeneratorRun(
             generators: [new LayeredDataGenerator().AsSourceGenerator()],
             parseOptions: ParseOptions,
             driverOptions: driverOptions);
+    }
+
+    public string TextOf(string file)
+    {
+        return Files.Single(x => x.HintName == $"{file}.g.cs")
+            .SourceText
+            .ToString();
     }
 
     private static ImmutableArray<MetadataReference> LoadReferences()

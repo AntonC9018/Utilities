@@ -25,16 +25,28 @@ internal sealed class BuiltAnalyzer(
         LayeredDataNames.DefaultMethod,
     ];
 
-    public BuiltModel Analyze(LayeredTypeModel source)
+    /// <summary>Returns null when the class can't be generated, which is reported.</summary>
+    public BuiltModel? Analyze(LayeredTypeModel source)
     {
         var type = source.Type;
+        string name = LayeredTypes.BuiltIdentifier(type);
+        if (source.Properties.FirstOrDefault(x => x.Name == name) is { } conflicting)
+        {
+            diagnostics.Report(
+                descriptor: Diagnostics.UnsupportedType,
+                symbol: conflicting.Symbol,
+                arguments: "the built class has the same name; rename the property");
+            return null;
+        }
+
         bool conflicts = LayeredTypes.FindBuilt(type) is { } written && !written.IsPartial(cancellationToken);
         if (conflicts)
         {
             diagnostics.Report(
                 descriptor: Diagnostics.UnsupportedType,
                 symbol: type,
-                arguments: $"'{LayeredTypes.BuiltIdentifier(type)}' already exists; make it partial, or write an IDataMapper that creates it");
+                arguments: $"'{name}' already exists; make it partial, or write an IDataMapper that creates it");
+            return null;
         }
 
         ReportTypeValidation(type);
@@ -42,6 +54,33 @@ internal sealed class BuiltAnalyzer(
             Source: source,
             FullName: LayeredTypes.GeneratedBuiltName(type),
             Properties: source.Properties.Select(Analyze).ToImmutableArray());
+    }
+
+    /// <summary>Reports everything that only a generated built class would use.</summary>
+    public void ReportUnused(LayeredTypeModel source, string reason)
+    {
+        if (source.Roles.Validate is { } validate)
+        {
+            Report(validate);
+        }
+
+        foreach (var property in source.Properties)
+        {
+            bool saysWhenMissing = MissingValueAttributes.Any(property.Symbol.HasAttribute);
+            if (saysWhenMissing || property.Symbol.GetAttributes().Any(IsValidation))
+            {
+                Report(property.Symbol);
+            }
+        }
+        return;
+
+        void Report(ISymbol symbol)
+        {
+            diagnostics.Report(
+                descriptor: Diagnostics.RoleHasNoEffect,
+                symbol: symbol,
+                arguments: reason);
+        }
     }
 
     private void ReportTypeValidation(INamedTypeSymbol type)
@@ -81,6 +120,12 @@ internal sealed class BuiltAnalyzer(
                     symbol: symbol,
                     arguments: ["[Optional] or a default", "it always has a value"]);
             }
+
+            // Code without nullable checks can still leave a null.
+            if (symbol.Type.IsReferenceType)
+            {
+                return MissingValue.Error;
+            }
             return MissingValue.Impossible;
         }
 
@@ -93,8 +138,9 @@ internal sealed class BuiltAnalyzer(
         }
 
         // No other layer can fill the key of an item, so its null is a value like any other.
-        bool isUnsetKey = count == 0 && symbol.HasAttribute(LayeredDataNames.Key);
-        if (isOptional || isUnsetKey)
+        bool isNullableKey = symbol.HasAttribute(LayeredDataNames.Key) && PropertyAnalyzer.IsNullable(symbol);
+        bool staysNull = isNullableKey && count == 0;
+        if (isOptional || staysNull)
         {
             return MissingValue.StaysNull;
         }
@@ -123,7 +169,7 @@ internal sealed class BuiltAnalyzer(
         }
 
         var target = source.Wrapper?.Value ?? source.Value;
-        if (value.IsNull || !Converts(from: value.Type!, to: target))
+        if (value.IsNull || !Converts(constant: value, to: target))
         {
             diagnostics.Report(
                 descriptor: Diagnostics.DefaultConversion,
@@ -140,15 +186,21 @@ internal sealed class BuiltAnalyzer(
         return converted;
     }
 
-    private bool Converts(ITypeSymbol from, ITypeSymbol to)
+    private bool Converts(TypedConstant constant, ITypeSymbol to)
     {
-        var conversion = compilation.ClassifyConversion(source: from, destination: to);
+        var conversion = compilation.ClassifyConversion(source: constant.Type!, destination: to);
         if (conversion.IsUserDefined)
         {
             return false;
         }
 
-        if (conversion.IsImplicit || conversion.IsNumeric || conversion.IsEnumeration)
+        if (conversion.IsImplicit)
+        {
+            return true;
+        }
+
+        bool isExplicitNumber = conversion.IsNumeric || conversion.IsEnumeration;
+        if (isExplicitNumber && ConstantConversion.KeepsValue(value: constant.Value!, target: to))
         {
             return true;
         }

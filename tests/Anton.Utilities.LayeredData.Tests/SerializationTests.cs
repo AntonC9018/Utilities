@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Anton.Utilities.LayeredData.Tests.Parts;
 using Anton.Utilities.LayeredData.Tests.Sample;
@@ -14,10 +13,10 @@ public sealed class SerializationTests
         using var source = new TestTree();
         var config = source.Root.Builder<RegistryConfig>().Value();
         Fill(config);
-        string json = await Write(source);
+        string json = await source.Write();
 
         using var target = new TestTree();
-        await Read(tree: target, json: json);
+        await target.ReadIntoRoot(json);
 
         var actual = target.Root.Builder<RegistryConfig>().Value();
         Assert.True(actual.SkipAttendance);
@@ -40,7 +39,7 @@ public sealed class SerializationTests
         Assert.Equal(expected: [new(year: 2026, month: 1, day: 2)], actual: actual.Dates);
         Assert.Equal(expected: 1.5f, actual: actual.Appearance.Width);
 
-        string again = await Write(target);
+        string again = await target.Write();
         Assert.Equal(expected: json, actual: again);
     }
 
@@ -49,10 +48,10 @@ public sealed class SerializationTests
     {
         using var source = new TestTree();
         source.Root.Builder<RegistryConfig>().Value();
-        string json = await Write(source);
+        string json = await source.Write();
 
         using var target = new TestTree();
-        await Read(tree: target, json: json);
+        await target.ReadIntoRoot(json);
 
         var actual = target.Root.Builder<RegistryConfig>().Value();
         Assert.Null(actual.MaxDistance);
@@ -67,7 +66,7 @@ public sealed class SerializationTests
         using var tree = new TestTree();
         tree.Root.Builder<RegistryConfig>().Value().Name = "kept";
 
-        await Read(tree: tree, json: """[{"$LayerName":"","RegistryConfig":{"MaxDistance":9}}]""");
+        await tree.ReadIntoRoot("""[{"$LayerName":"","RegistryConfig":{"MaxDistance":9}}]""");
 
         var actual = tree.Root.Builder<RegistryConfig>().Value();
         Assert.Equal(expected: "kept", actual: actual.Name);
@@ -80,7 +79,7 @@ public sealed class SerializationTests
         using var tree = new TestTree();
 
         var exception = await Assert.ThrowsAsync<InvalidConfigKeyException>(
-            () => Read(tree: tree, json: """[{"Nope":{}}]"""));
+            () => tree.ReadIntoRoot("""[{"Nope":{}}]"""));
 
         Assert.Equal(expected: "Nope", actual: exception.Key);
     }
@@ -90,7 +89,7 @@ public sealed class SerializationTests
     {
         using var tree = new TestTree();
 
-        await Assert.ThrowsAnyAsync<JsonException>(() => Read(tree: tree, json: """[{"RegistryConfig":{"""));
+        await Assert.ThrowsAnyAsync<JsonException>(() => tree.ReadIntoRoot("""[{"RegistryConfig":{"""));
     }
 
     [Fact]
@@ -102,7 +101,7 @@ public sealed class SerializationTests
         });
         tree.Root.Builder<RegistryConfig>().Value().Delay = TimeSpan.FromHours(2);
 
-        string json = await Write(tree);
+        string json = await tree.Write();
 
         Assert.Contains(expectedSubstring: "\"Delay\":2", actualString: json);
     }
@@ -143,22 +142,6 @@ public sealed class SerializationTests
         ];
         config.Dates = [new(year: 2026, month: 1, day: 2)];
         config.Appearance.Width = 1.5f;
-    }
-
-    private static async Task<string> Write(TestTree tree)
-    {
-        var serializer = tree.Services.GetRequiredService<TreeSerializer>();
-        using var output = new MemoryStream();
-        await serializer.SerializeValues(layers: [tree.Root.Node], output: output);
-        return Encoding.UTF8.GetString(output.ToArray());
-    }
-
-    private static async Task Read(TestTree tree, string json)
-    {
-        var serializer = tree.Services.GetRequiredService<TreeSerializer>();
-        byte[] bytes = Encoding.UTF8.GetBytes(json);
-        using var input = new MemoryStream(bytes);
-        await serializer.DeserializeValues(input: input, findLayer: (_, _) => tree.Root);
     }
 
     private sealed class HoursConverter : System.Text.Json.Serialization.JsonConverter<TimeSpan>

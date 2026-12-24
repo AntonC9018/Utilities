@@ -28,7 +28,10 @@ internal static class RegistrationEmitter
         writer.WriteLine("namespace Microsoft.Extensions.DependencyInjection");
         using (writer.WriteBlock())
         {
-            writer.WriteLine($"public static class {module.RegistrationMethod}ServiceCollectionExtensions");
+            // Two assemblies can have the same method, and then only the class tells them apart.
+            string className = Symbols.ToIdentifier(module.Compilation.AssemblyName!)
+                .Replace(oldValue: "_", newValue: "");
+            writer.WriteLine($"public static class {className}LayeredDataExtensions");
             using (writer.WriteBlock())
             {
                 writer.WriteLine("/// <summary>");
@@ -51,7 +54,48 @@ internal static class RegistrationEmitter
             .Select(x => x.Type)
             .Concat(module.HierarchyRoots)
             .Select(x => $", typeof({x.RuntimeName()})");
-        writer.WriteLine($"[assembly: global::{LayeredDataNames.Registration}(\"{module.RegistrationMethod}\"{string.Concat(types)})]");
+        string[] lists =
+        [
+            HandwrittenList(module: module, argument: "Mergers", service: LayeredDataNames.Merger),
+            HandwrittenList(module: module, argument: "Operations", service: LayeredDataNames.BasicOperations),
+            KeyComparers(module),
+            HandwrittenList(module: module, argument: "Mapped", service: LayeredDataNames.DataMapper),
+        ];
+        writer.WriteLine($"[assembly: global::{LayeredDataNames.Registration}(\"{module.RegistrationMethod}\"{string.Concat(types)}{string.Concat(lists)})]");
+    }
+
+    private static string KeyComparers(ModuleModel module)
+    {
+        var types = module.Keys
+            .Select(x => x.Type)
+            .Concat(HandwrittenTypes(module: module, service: LayeredDataNames.KeyComparer));
+        return TypeList(argument: "KeyComparers", types: types);
+    }
+
+    private static string HandwrittenList(
+        ModuleModel module,
+        string argument,
+        string service)
+    {
+        return TypeList(argument: argument, types: HandwrittenTypes(module: module, service: service));
+    }
+
+    private static IEnumerable<ITypeSymbol> HandwrittenTypes(ModuleModel module, string service)
+    {
+        return module.Handwritten
+            .Select(x => x.Service)
+            .Where(x => x.OriginalDefinition.HasMetadataName(service))
+            .SelectMany(x => x.TypeArguments);
+    }
+
+    private static string TypeList(string argument, IEnumerable<ITypeSymbol> types)
+    {
+        string items = string.Join(separator: ", ", types.Select(x => $"typeof({x.RuntimeName()})"));
+        if (items.Length == 0)
+        {
+            return "";
+        }
+        return $", {argument} = new global::System.Type[] {{ {items} }}";
     }
 
     private static void WriteBody(IndentedTextWriter writer, EmissionContext context)
@@ -89,11 +133,17 @@ internal static class RegistrationEmitter
                 .Where(x => !LayeredTypes.IsImmutable(x))
                 .Select(x => $"OpenHierarchy<{x.FullName()}>()"))
             .Concat(module.HierarchyMembers.Select(x => $"OpenHierarchyMember<{x.Root.FullName()}, {x.Type.FullName()}>()"))
-            .Concat(module.KeyedListItems.Select(x => $"KeyedList<{x.FullName()}>()"))
+            .Concat(module.KeyedListItems.Select(x => KeyedList(module: module, item: x)))
             .Concat(module.Built.Select(x => Mapper(context: context, built: x)))
             .Concat(module.Configs.SelectMany(x => Config(module: module, config: x)));
         string jsonResolver = context.GlobalName(JsonEmitter.ClassName);
         return registrations.Append($"Json(new {jsonResolver}())");
+    }
+
+    private static string KeyedList(ModuleModel module, ITypeSymbol item)
+    {
+        string method = module.LayeredTypes.RegistrationMethodOf(item);
+        return $"KeyedList<{item.FullName()}>(\"{method}\")";
     }
 
     private static string Operations(EmissionContext context, INamedTypeSymbol type)

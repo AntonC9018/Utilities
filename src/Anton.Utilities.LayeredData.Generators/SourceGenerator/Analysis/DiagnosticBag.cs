@@ -8,15 +8,18 @@ internal sealed class DiagnosticBag(Compilation compilation)
 {
     private readonly ImmutableArray<DiagnosticInfo>.Builder _items = ImmutableArray.CreateBuilder<DiagnosticInfo>();
 
-    public bool IsEmpty => _items.Count == 0;
+    /// <summary>
+    /// The type that is being looked at. What is wrong in its base classes of other projects is
+    /// reported on it.
+    /// </summary>
+    public INamedTypeSymbol? Owner { get; set; }
 
-    /// <summary>Symbols of other projects are reported there, so they are skipped here.</summary>
     public void Report(
         DiagnosticDescriptor descriptor,
         ISymbol symbol,
         params string[] arguments)
     {
-        if (!symbol.ContainingAssembly.Is(compilation.Assembly))
+        if (LocationOf(symbol) is not { } location)
         {
             return;
         }
@@ -26,7 +29,7 @@ internal sealed class DiagnosticBag(Compilation compilation)
         arguments.CopyTo(array: allArguments, index: 1);
         _items.Add(DiagnosticInfo.Create(
             descriptor: descriptor,
-            symbol: symbol,
+            symbol: location,
             args: allArguments));
     }
 
@@ -36,14 +39,14 @@ internal sealed class DiagnosticBag(Compilation compilation)
         ISymbol symbol,
         params string[] arguments)
     {
-        if (!symbol.ContainingAssembly.Is(compilation.Assembly))
+        if (LocationOf(symbol) is not { } location)
         {
             return;
         }
 
         var diagnostic = DiagnosticInfo.Create(
             descriptor: descriptor,
-            symbol: symbol,
+            symbol: location,
             args: arguments.ToArray<object>());
         _items.Add(diagnostic);
     }
@@ -58,6 +61,16 @@ internal sealed class DiagnosticBag(Compilation compilation)
             node: attribute.ApplicationSyntaxReference!.GetSyntax(),
             args: argument);
         _items.Add(diagnostic);
+    }
+
+    /// <summary>The symbol, or the own type that uses one of another project.</summary>
+    private ISymbol? LocationOf(ISymbol symbol)
+    {
+        if (symbol.ContainingAssembly.Is(compilation.Assembly))
+        {
+            return symbol;
+        }
+        return Owner;
     }
 
     public ImmutableArray<DiagnosticInfo> ToImmutable() => _items.ToImmutable();

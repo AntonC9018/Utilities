@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Anton.Utilities.LayeredData.Generators;
 
@@ -150,6 +151,34 @@ internal static class Symbols
             .Concat(type.AllInterfaces);
     }
 
+    /// <summary>Whether something in the type doesn't exist, like while it is being typed.</summary>
+    public static bool IsIncomplete(this ITypeSymbol type)
+    {
+        return type switch
+        {
+            IErrorTypeSymbol => true,
+            IArrayTypeSymbol array => array.ElementType.IsIncomplete(),
+            INamedTypeSymbol named => named.TypeArguments.Any(IsIncomplete),
+            _ => false,
+        };
+    }
+
+    public static bool IsFromSystem(this ITypeSymbol type)
+    {
+        string name = type.ContainingNamespace?.ToDisplayString() ?? "";
+        if (name == "System")
+        {
+            return true;
+        }
+
+        if (name.StartsWith("System.", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     public static IEnumerable<INamedTypeSymbol> AllTypes(this INamespaceSymbol root)
     {
         var pending = new Stack<INamespaceOrTypeSymbol>();
@@ -216,9 +245,34 @@ internal static class Symbols
         return type.DeclaringSyntaxReferences.Any(x =>
         {
             return x.GetSyntax(cancellationToken)
-                is Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax declaration
+                is TypeDeclarationSyntax declaration
                 && declaration.Modifiers.Any(SyntaxKind.PartialKeyword);
         });
+    }
+
+    /// <summary>
+    /// Whether another generator can replace the constructor that the class only has until it
+    /// declares one: something has to give the read-only fields their values.
+    /// </summary>
+    public static bool CanLoseConstructor(this INamedTypeSymbol type)
+    {
+        bool hasDeclaredConstructor = type.InstanceConstructors.Any(x => !x.IsImplicitlyDeclared);
+        if (hasDeclaredConstructor || !type.IsPartial(CancellationToken.None))
+        {
+            return false;
+        }
+
+        if (type
+           .GetMembers()
+           .OfType<IFieldSymbol>()
+           .Where(x => x is { IsStatic: false, IsReadOnly: true, IsImplicitlyDeclared: false })
+           .SelectMany(x => x.DeclaringSyntaxReferences)
+           .Any(x => x.GetSyntax() is VariableDeclaratorSyntax { Initializer: null }))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Turns a type or assembly name into an identifier.</summary>

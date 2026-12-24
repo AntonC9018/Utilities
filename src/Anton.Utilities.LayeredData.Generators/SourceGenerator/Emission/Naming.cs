@@ -6,7 +6,9 @@ namespace Anton.Utilities.LayeredData.Generators.Emission;
 internal sealed class Naming
 {
     private readonly Dictionary<ISymbol, string> _names = new(SymbolEqualityComparer.Default);
-    private readonly HashSet<string> _used = [];
+
+    // They are also file names, which can't differ only in case.
+    private readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
 
     public string Of(ITypeSymbol type)
     {

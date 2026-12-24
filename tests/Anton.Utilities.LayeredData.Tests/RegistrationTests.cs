@@ -63,7 +63,14 @@ public sealed class RegistrationTests
             .ToHashSet();
 
         Assert.Equal(
-            expected: [typeof(CountingConfig), typeof(MarkerConfig), typeof(RegistryConfig), typeof(SharedConfig)],
+            expected:
+            [
+                typeof(CountingConfig),
+                typeof(MarkerConfig),
+                typeof(RegistryConfig),
+                typeof(SharedConfig),
+                typeof(UnusualConfig),
+            ],
             actual: types);
         Assert.Equal(expected: "Counting", actual: CountingConfig.Key.Value.Value);
 

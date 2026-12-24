@@ -27,6 +27,7 @@ public static class LayeredDataNames
     public const string BasicOperations = Namespace + ".IBasicOperations`1";
     public const string KeyComparer = Namespace + ".IKeyEqualityComparer`1";
     public const string DataMapper = Namespace + ".IDataMapper`2";
+    public const string NodeDataKey = Namespace + ".NodeDataKey`1";
     public const string LayeredDataInterface = Namespace + ".ILayeredData";
 
     public const string Wrapper = "Anton.Utilities.Wrappers.WrapperAttribute";

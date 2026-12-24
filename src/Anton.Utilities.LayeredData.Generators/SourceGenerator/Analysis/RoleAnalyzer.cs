@@ -15,7 +15,10 @@ internal sealed class RoleAnalyzer(Compilation compilation, DiagnosticBag diagno
         LayeredDataNames.Validate,
     ];
 
-    public RoleMethods Analyze(INamedTypeSymbol type)
+    /// <param name="hasGeneratedBuilt">
+    /// Whether there is a class to validate. Without one the method is reported as unused.
+    /// </param>
+    public RoleMethods Analyze(INamedTypeSymbol type, bool hasGeneratedBuilt)
     {
         ReportInherited(type);
         string name = type.Name;
@@ -42,7 +45,7 @@ internal sealed class RoleAnalyzer(Compilation compilation, DiagnosticBag diagno
         var validate = Find(
             type: type,
             attribute: LayeredDataNames.Validate,
-            fits: x => IsValidate(method: x, type: type),
+            fits: x => !hasGeneratedBuilt || IsValidate(method: x, type: type),
             expected: $"'static void Validate(Built{name} built)' or 'static IEnumerable<string> Validate(Built{name} built)'");
         return new(
             Merge: merge,

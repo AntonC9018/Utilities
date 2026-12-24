@@ -29,11 +29,15 @@ internal sealed record JsonObjectForm(
     ImmutableArray<JsonPropertyModel> Properties) : JsonForm(Type);
 
 /// <param name="IsSet">False when the constructor takes the value.</param>
+/// <param name="Unset">How a layer leaves it unset. Null outside of layered types.</param>
+/// <param name="Collection">Null when the property doesn't hold a collection.</param>
 /// <param name="IgnoreCondition">A member of <c>JsonIgnoreCondition</c>.</param>
 internal sealed record JsonPropertyModel(
     IPropertySymbol Symbol,
     bool IsSet,
     bool IsRequired,
+    UnsetForm? Unset,
+    CollectionModel? Collection,
     string? SerializedName,
     int? Order,
     string? IgnoreCondition,

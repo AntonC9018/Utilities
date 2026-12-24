@@ -9,8 +9,10 @@ internal static class Collections
     {
         if (type is IArrayTypeSymbol array)
         {
+            // The operations of the base library are for arrays with one dimension.
+            var arrayKind = array.IsSZArray ? CollectionKind.Array : CollectionKind.Unsupported;
             return new(
-                Kind: CollectionKind.Array,
+                Kind: arrayKind,
                 Item: array.ElementType,
                 DictionaryKey: null);
         }
