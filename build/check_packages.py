@@ -21,6 +21,7 @@ PACKAGES = (
     ("Anton.Utilities.DependencyInjection.Helpers", "src/Anton.Utilities.DependencyInjection.Helpers/Anton.Utilities.DependencyInjection.Helpers.csproj"),
     ("Anton.Utilities.DependencyInjection.ScopePlans", "src/Anton.Utilities.DependencyInjection.ScopePlans/Anton.Utilities.DependencyInjection.ScopePlans.csproj"),
     ("Anton.Utilities.DependencyInjection.CommandDotNet", "src/Anton.Utilities.DependencyInjection.CommandDotNet/Anton.Utilities.DependencyInjection.CommandDotNet.csproj"),
+    ("Anton.Utilities.LayeredData", "src/Anton.Utilities.LayeredData/Anton.Utilities.LayeredData.csproj"),
     ("Anton.Utilities.RichText", "src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj"),
     ("Anton.Utilities.RichText.Html", "src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj"),
     ("Anton.Utilities.RichText.Html.Moodle", "src/Anton.Utilities.RichText.Html.Moodle/Anton.Utilities.RichText.Html.Moodle.csproj"),
@@ -29,12 +30,14 @@ PACKAGES = (
     ("Anton.Utilities.Wrappers", "src/Anton.Utilities.Wrappers/SourceGenerator/Wrappers.SourceGenerator.csproj"),
 )
 WRAPPERS_PACKAGE_ID = "Anton.Utilities.Wrappers"
+LAYERED_DATA_PACKAGE_ID = "Anton.Utilities.LayeredData"
 EXPECTED_DEPENDENCIES = {
     "Anton.Utilities": frozenset(),
     "Anton.Utilities.Parsing": frozenset({"Anton.Utilities"}),
     "Anton.Utilities.DependencyInjection.Helpers": frozenset({"Microsoft.Extensions.DependencyInjection.Abstractions"}),
     "Anton.Utilities.DependencyInjection.ScopePlans": frozenset({"Anton.Utilities.DependencyInjection.Helpers", "Microsoft.Extensions.DependencyInjection.Abstractions"}),
     "Anton.Utilities.DependencyInjection.CommandDotNet": frozenset({"Anton.Utilities.DependencyInjection.ScopePlans", "CommandDotNet", "Microsoft.Extensions.DependencyInjection"}),
+    "Anton.Utilities.LayeredData": frozenset({"Anton.Utilities", "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Options"}),
     "Anton.Utilities.RichText": frozenset({"Anton.Utilities"}),
     "Anton.Utilities.RichText.Html": frozenset({"Anton.Utilities.RichText"}),
     "Anton.Utilities.RichText.Html.Moodle": frozenset({"Anton.Utilities.RichText.Html"}),
@@ -79,7 +82,14 @@ def required_package_files(package_id):
             "lib/netstandard2.0/Wrappers.Shared.dll",
             "README.md",
         }
-    return {f"lib/net10.0/{package_id}.dll", "README.md"}
+    files = {f"lib/net10.0/{package_id}.dll", "README.md"}
+    if package_id == LAYERED_DATA_PACKAGE_ID:
+        files |= {
+            "analyzers/dotnet/cs/LayeredData.SourceGenerator.dll",
+            "analyzers/dotnet/cs/LayeredData.Shared.dll",
+            "analyzers/dotnet/cs/Anton.SourceGeneration.dll",
+        }
+    return files
 
 
 def package_metadata(path, expected_package_id, expected_versions=None):
@@ -162,6 +172,8 @@ using Anton.Utilities.DependencyInjection.CommandDotNet;
 using Anton.Utilities.DependencyInjection.Helpers;
 using Anton.Utilities.DependencyInjection.ScopePlans;
 using Anton.Utilities.Json;
+using Anton.Utilities.LayeredData;
+using Anton.Utilities.LayeredData.TreeEnumeration;
 using Anton.Utilities.Parsing;
 using Anton.Utilities.RichText;
 using Anton.Utilities.RichText.Docx;
@@ -289,6 +301,21 @@ if (sampleId.ToString() != "17"
     throw new InvalidOperationException("Wrappers check failed.");
 }
 
+var layeredServices = new ServiceCollection();
+layeredServices.AddConsumerLayeredData();
+layeredServices.AddSingleton<IMarkerDataHelper, CourseHelper>();
+using var layeredProvider = layeredServices.BuildServiceProvider(validateScopes: true);
+var tree = layeredProvider.GetRequiredService<TreeBuilder>();
+tree.Defaults.Builder<CalendarConfig>().Value().Reminders.Add(new() { Channel = "mail", Minutes = 5 });
+var course = tree.AddNode(new Layer("Course"));
+course.Builder<CalendarConfig>().Value().Threshold = sampleId;
+using var layeredScope = layeredProvider.CreateScope();
+var calendar = layeredScope.ServiceProvider.GetRequiredService<DataProvider<BuiltCalendarConfig>>().Get();
+if (calendar is not { Name: "Lessons", Threshold.Value: 17, Reminders: [{ Minutes: 5 }] })
+{
+    throw new InvalidOperationException("Layered data check failed.");
+}
+
 Console.WriteLine($"OK:{sb}");
 
 enum SampleKind
@@ -327,6 +354,29 @@ sealed class GreetingCommands(ScopeForkFactory<GreetingHandler> handlers, Greete
         await using var scope = await handlers.OpenAsync(cancellation);
         LastGreeting = scope.Handler.Greeting;
     }
+}
+
+[LayeredData]
+public sealed partial class CalendarConfig
+{
+    [Default("Lessons")] public string? Name { get; set; }
+    public OptionalX Threshold { get; set; }
+    public List<Reminder> Reminders { get; set; } = [];
+}
+
+public sealed class Reminder
+{
+    [Key] public required string Channel { get; init; }
+    public int? Minutes { get; set; }
+}
+
+[LayeredData]
+public sealed partial class CourseMarker;
+
+sealed class CourseHelper(TreeBuilder tree) : MarkerDataHelperBase<CourseMarker>
+{
+    public override CourseMarker GetMarkerData(IServiceProvider sp) => new();
+    public override NodePath? GetCurrentPath(CourseMarker marker) => new([tree.BaseNode, tree.BaseNode.ChildNodes[0]]);
 }
 
 [Wrapper(OptionalType = typeof(OptionalX))]

@@ -1,0 +1,8 @@
+<Project Sdk="Anton.SourceGeneration.Sdk/1.2.1">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Anton.Utilities.LayeredData.Generators</RootNamespace>
+    <!-- Ships inside Anton.Utilities.LayeredData. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

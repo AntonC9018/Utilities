@@ -1,0 +1,202 @@
+using System.Collections.Immutable;
+using System.Drawing;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Anton.Utilities.LayeredData.Tests.Parts;
+using Anton.Utilities.LayeredData.Tests.Sample;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Anton.Utilities.LayeredData.Tests;
+
+public sealed class UnusualValueTests : IDisposable
+{
+    private readonly TestTree _tree = new();
+
+    public void Dispose() => _tree.Dispose();
+
+    private UnusualConfig AtRoot => ConfigOf(_tree);
+    private UnusualConfig AtLeaf => _tree.Leaf.Builder<UnusualConfig>().Value();
+    private UnusualConfig Merged => _tree.Read<UnusualConfig>();
+
+    [Fact]
+    public void AnEmptyNullableKeyedListClearsTheInheritedOne()
+    {
+        AtRoot.Rules = [Rule("M")];
+        AtLeaf.Owner = "leaf";
+        Assert.Single(Merged.Rules!);
+
+        AtLeaf.Rules = [];
+        Assert.Empty(Merged.Rules!);
+    }
+
+    [Fact]
+    public void AnUnsetRequiredPropertyKeepsTheInheritedValue()
+    {
+        AtRoot.Owner = "root";
+        AtLeaf.Codes = [1];
+
+        Assert.Equal(expected: "root", actual: Merged.Owner);
+    }
+
+    [Fact]
+    public void ReadingDoesNotShareNestedCollections()
+    {
+        AtRoot.Rows = [[1, 2]];
+
+        Merged.Rows[0].Clear();
+
+        Assert.Equal(expected: [1, 2], actual: AtRoot.Rows[0]);
+    }
+
+    [Fact]
+    public void ADerivedObjectIsRefusedInsteadOfLosingItsValues()
+    {
+        var shared = _tree.Root.Builder<SharedConfig>().Value();
+        shared.Frame = new RoundedFrame();
+
+        var exception = Assert.Throws<DerivedLayeredValueException>(() => _tree.Read<SharedConfig>());
+
+        Assert.Equal(expected: typeof(Frame), actual: exception.DeclaredType);
+        Assert.Equal(expected: typeof(RoundedFrame), actual: exception.ActualType);
+    }
+
+    [Fact]
+    public void AHandwrittenMergerOfAnotherProjectIsUsed()
+    {
+        AtRoot.Route = RouteTo("a");
+        AtLeaf.Route = RouteTo("b");
+
+        Assert.Equal(expected: ["a", "b"], actual: Merged.Route!.Stops);
+        Assert.Equal(expected: ["a"], actual: AtRoot.Route!.Stops);
+    }
+
+    [Fact]
+    public void AnImmutableArrayThatNobodyCreatedIsEmpty()
+    {
+        AtRoot.Owner = "root";
+
+        Assert.Empty(_tree.Read<BuiltUnusualConfig>().Codes);
+    }
+
+    [Fact]
+    public async Task UnsetValuesAreLeftOut()
+    {
+        AtRoot.Owner = "root";
+
+        string json = await _tree.Write();
+
+        Assert.Equal(expected: """[{"$LayerName":"","UnusualConfig":{"Owner":"root"}}]""", actual: json);
+    }
+
+    [Fact]
+    public async Task ANullConfigSetsNothing()
+    {
+        await _tree.ReadIntoRoot("""[{"UnusualConfig":null}]""");
+
+        var provider = _tree.Services.GetRequiredService<DataProvider<UnusualConfig>>();
+        Assert.Null(provider.Get());
+    }
+
+    [Fact]
+    public async Task ATypeWithoutSerializedFormIsNamedWhenItIsSet()
+    {
+        AtRoot.Background = Color.Red;
+
+        // The serializer wraps the exception to add where the value is.
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => _tree.Write());
+
+        var cause = Assert.IsType<NoSerializedFormException>(exception.InnerException);
+        Assert.Equal(expected: typeof(Color), actual: cause.Type);
+        Assert.Contains(expectedSubstring: "$.Background", actualString: exception.Message);
+    }
+
+    [Fact]
+    public async Task AConverterOfTheApplicationGivesATypeItsSerializedForm()
+    {
+        using var tree = new TestTree(AddColorConverter);
+        ConfigOf(tree).Background = Color.Red;
+
+        string json = await tree.Write();
+        using var target = new TestTree(AddColorConverter);
+        await target.ReadIntoRoot(json);
+
+        var saved = ConfigOf(target);
+        Assert.Contains(expectedSubstring: "\"Background\":\"Red\"", actualString: json);
+        Assert.Equal(expected: Color.Red, actual: saved.Background);
+        return;
+
+        static void AddColorConverter(IServiceCollection services)
+        {
+            services.ConfigureNodeDataJsonSerialization(options =>
+            {
+                options.Converters.Add(new ColorConverter());
+            });
+        }
+    }
+
+    [Fact]
+    public async Task ADictionaryKeepsItsComparer()
+    {
+        await _tree.ReadIntoRoot("""[{"RegistryConfig":{"Marks":{"one":1}}}]""");
+
+        var config = _tree.Root.Builder<RegistryConfig>().Value();
+        Assert.Equal(expected: 1, actual: config.Marks["ONE"]);
+    }
+
+    [Fact]
+    public async Task APrivateSetterIsSaved()
+    {
+        var config = _tree.Root.Builder<RegistryConfig>().Value();
+        config.Appearance.Paint("red");
+
+        string json = await _tree.Write();
+        using var target = new TestTree();
+        await target.ReadIntoRoot(json);
+
+        var saved = target.Root.Builder<RegistryConfig>().Value();
+        Assert.Equal(expected: "red", actual: saved.Appearance.Color);
+    }
+
+    private static UnusualConfig ConfigOf(TestTree tree)
+    {
+        return tree.Root.Builder<UnusualConfig>()
+            .Value();
+    }
+
+    private static GroupRule Rule(string faculty)
+    {
+        return new()
+        {
+            Faculty = faculty,
+        };
+    }
+
+    private static Route RouteTo(string stop)
+    {
+        return new()
+        {
+            Stops = [stop],
+        };
+    }
+
+    private sealed class RoundedFrame : Frame;
+
+    private sealed class ColorConverter : JsonConverter<Color>
+    {
+        public override Color Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options)
+        {
+            return Color.FromName(reader.GetString()!);
+        }
+
+        public override void Write(
+            Utf8JsonWriter writer,
+            Color value,
+            JsonSerializerOptions options)
+        {
+            writer.WriteStringValue(value.Name);
+        }
+    }
+}
