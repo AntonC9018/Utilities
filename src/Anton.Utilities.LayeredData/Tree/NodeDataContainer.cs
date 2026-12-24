@@ -8,7 +8,7 @@ public sealed class NodeDataContainer
 }
 
 public readonly struct UpdateActionsList<T> : IEnumerable<IUpdater<T>>
-    where T : class
+    where T : class, INodeData<T>
 {
     private readonly NodeDataContainer _impl;
 
@@ -95,7 +95,7 @@ public readonly struct UntypedNodeDataContainer
 }
 
 public readonly struct NodeDataContainer<T>
-    where T : class
+    where T : class, INodeData<T>
 {
     private readonly UntypedNodeDataContainer _impl;
 
@@ -125,7 +125,7 @@ public readonly struct NodeDataContainer<T>
 }
 
 public readonly struct MaybeNodeDataContainer<T>
-    where T : class
+    where T : class, INodeData<T>
 {
     private readonly NodeDataContainer? _impl;
 
@@ -163,7 +163,7 @@ public readonly record struct NodeDataAccessorHelper
     }
 
     public MaybeNodeDataContainer<T> As<T>(NodeDataKey<T> key)
-        where T : class
+        where T : class, INodeData<T>
     {
         if (key != Key)
         {

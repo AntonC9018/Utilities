@@ -1,5 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-
 namespace Anton.Utilities.LayeredData;
 
 public interface IUpdaterBase
@@ -7,7 +5,7 @@ public interface IUpdaterBase
 }
 
 public interface IUpdater<T> : IUpdaterBase
-    where T : class
+    where T : class, INodeData<T>
 {
     public T? Update(IServiceProvider scopedServiceProvider, T value);
 }
@@ -18,7 +16,7 @@ public interface IMergeValueUpdaterBase
 }
 
 public sealed class MergeValueUpdater<T> : IUpdater<T>, IMergeValueUpdaterBase
-    where T : class
+    where T : class, INodeData<T>
 {
     public T Value { get; set; }
 
@@ -35,14 +33,16 @@ public sealed class MergeValueUpdater<T> : IUpdater<T>, IMergeValueUpdaterBase
 
     public T? Update(IServiceProvider scopedServiceProvider, T value)
     {
-        var merger = scopedServiceProvider.GetRequiredService<IMerger<T>>();
+        var merger = LayeredServices.Merger<T>(
+            services: scopedServiceProvider,
+            registrationMethod: T.RegistrationMethod);
         var ret = merger.Merge(from: Value, into: value);
         return ret;
     }
 }
 
 public sealed class DelegateUpdater<T> : IUpdater<T>
-    where T : class
+    where T : class, INodeData<T>
 {
     private readonly Func<IServiceProvider, T, T?> _action;
 
@@ -55,20 +55,22 @@ public sealed class DelegateUpdater<T> : IUpdater<T>
 }
 
 public sealed class RemoveValueUpdater<T> : IUpdater<T>
-    where T : class
+    where T : class, INodeData<T>
 {
     public static readonly RemoveValueUpdater<T> Instance = new();
     public T? Update(IServiceProvider scopedServiceProvider, T value) => null;
 }
 
 public sealed class ResetValueUpdater<T> : IUpdater<T>
-    where T : class
+    where T : class, INodeData<T>
 {
     public static readonly ResetValueUpdater<T> Instance = new();
 
     public T? Update(IServiceProvider scopedServiceProvider, T value)
     {
-        var basicOps = scopedServiceProvider.GetRequiredService<IBasicOperations<T>>();
+        var basicOps = LayeredServices.Operations<T>(
+            services: scopedServiceProvider,
+            registrationMethod: T.RegistrationMethod);
         var ret = basicOps.Reset(value);
         return ret;
     }
@@ -77,7 +79,7 @@ public sealed class ResetValueUpdater<T> : IUpdater<T>
 public static class BuilderUpdaterExtensions
 {
     extension<T>(NodeDataBuilder<T> builder)
-        where T : class
+        where T : class, INodeData<T>
     {
         /// <summary>
         /// Drops what the layers above gave. Updates of the same layer added after it don't run.

@@ -43,7 +43,7 @@ public sealed class DuplicateHierarchyMemberException(Type root, string name)
 
 public sealed class HierarchyMemberNotRegisteredException(Type root, Type type)
     : InvalidOperationException(
-        $"`{type.FullName}` is not registered in the open hierarchy `{root.Name}`. Register the layered data of `{type.Assembly.GetName().Name}`.")
+        $"`{type.FullName}` is not registered in the open hierarchy `{root.Name}`. Call the generated registration method of `{type.Assembly.GetName().Name}`.")
 {
     public Type Root { get; } = root;
     public Type Type { get; } = type;
@@ -59,6 +59,14 @@ public sealed class LayeredItemNullException(Type itemType)
     : InvalidOperationException($"A layered list of `{itemType.Name}` holds a null item.")
 {
     public Type ItemType { get; } = itemType;
+}
+
+public sealed class DerivedLayeredValueException(Type declaredType, Type actualType)
+    : InvalidOperationException(
+        $"A `{actualType.FullName}` is used where layers merge `{declaredType.Name}`, so its own values would be lost. Put `[OpenHierarchy]` on an abstract base type.")
+{
+    public Type DeclaredType { get; } = declaredType;
+    public Type ActualType { get; } = actualType;
 }
 
 public sealed class LayeredValueMissingException(Type configType, string propertyName)
@@ -77,13 +85,14 @@ public sealed class LayeredDataValidationException(Type configType, ImmutableArr
 
 public sealed class NoSerializedFormException(Type type)
     : NotSupportedException(
-        $"`{type.FullName}` has no generated serialized form. Add a converter for it with `ConfigureNodeDataJsonSerialization`.")
+        $"`{type.FullName}` has no generated serialized form. Add a converter or a type info resolver for it with `ConfigureNodeDataJsonSerialization`.")
 {
     public Type Type { get; } = type;
 }
 
 public sealed class InvalidConfigKeyException(string key)
-    : JsonException($"Invalid config key: {key}")
+    : JsonException(
+        $"No registered config has the key '{key}'. Register the layered data of the project that declares it.")
 {
     public string Key { get; } = key;
 }

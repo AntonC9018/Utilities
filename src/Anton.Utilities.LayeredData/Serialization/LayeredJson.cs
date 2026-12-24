@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -22,15 +23,103 @@ public static class LayeredJson
         return null;
     }
 
+    /// <summary>
+    /// The form of a type that nothing was generated for. The application can add one to the
+    /// options. Without it only writing or reading a value fails, so that configs that leave it
+    /// unset still work.
+    /// </summary>
+    public static JsonTypeInfo<T> FromApplication<T>(JsonSerializerOptions options)
+    {
+        if (FromOptions<T>(options) is { } ret)
+        {
+            return ret;
+        }
+
+        foreach (var resolver in options.TypeInfoResolverChain)
+        {
+            if (resolver is LayeredJsonResolver)
+            {
+                continue;
+            }
+
+            if (resolver.GetTypeInfo(type: typeof(T), options: options) is JsonTypeInfo<T> info)
+            {
+                return info;
+            }
+        }
+        return FromConverter<T>(options: options, converter: new UnsupportedConverter<T>());
+    }
+
     public static JsonTypeInfo<T> FromConverter<T>(JsonSerializerOptions options, JsonConverter converter)
     {
-        var created = converter;
-        if (converter is JsonConverterFactory factory)
-        {
-            created = factory.CreateConverter(typeToConvert: typeof(T), options: options)
-                ?? throw new NoSerializedFormException(typeof(T));
-        }
+        var created = Converter<T>(options: options, converter: converter);
         return JsonMetadataServices.CreateValueInfo<T>(options: options, converter: created);
+    }
+
+    /// <summary>Asks a factory for the converter it makes.</summary>
+    public static JsonConverter Converter<T>(JsonSerializerOptions options, JsonConverter converter)
+    {
+        if (converter is not JsonConverterFactory factory)
+        {
+            return converter;
+        }
+
+        return factory.CreateConverter(typeToConvert: typeof(T), options: options)
+            ?? throw new NoSerializedFormException(typeof(T));
+    }
+
+    /// <summary>Lets the converter of a struct also convert its nullable form.</summary>
+    public static JsonConverter NullableConverter<T>(JsonSerializerOptions options, JsonConverter converter)
+        where T : struct
+    {
+        if (converter.CanConvert(typeof(T?)))
+        {
+            return Converter<T?>(options: options, converter: converter);
+        }
+
+        var inner = FromConverter<T>(options: options, converter: converter);
+        return JsonMetadataServices.GetNullableConverter(inner);
+    }
+
+    /// <summary>JSON doesn't say how a dictionary compares, so it stays as the object started.</summary>
+    [return: NotNullIfNotNull(nameof(read))]
+    public static Dictionary<TKey, TValue>? KeepComparer<TKey, TValue>(
+        Dictionary<TKey, TValue>? initial,
+        Dictionary<TKey, TValue>? read)
+        where TKey : notnull
+    {
+        if (initial is null || read is null)
+        {
+            return read;
+        }
+
+        if (initial.Comparer.Equals(read.Comparer))
+        {
+            return read;
+        }
+
+        var ret = new Dictionary<TKey, TValue>(capacity: read.Count, comparer: initial.Comparer);
+        foreach (var pair in read)
+        {
+            ret[pair.Key] = pair.Value;
+        }
+        return ret;
+    }
+
+    /// <summary>JSON doesn't say how a set compares, so it stays as the object started.</summary>
+    [return: NotNullIfNotNull(nameof(read))]
+    public static HashSet<T>? KeepComparer<T>(HashSet<T>? initial, HashSet<T>? read)
+    {
+        if (initial is null || read is null)
+        {
+            return read;
+        }
+
+        if (initial.Comparer.Equals(read.Comparer))
+        {
+            return read;
+        }
+        return new(collection: read, comparer: initial.Comparer);
     }
 
     public static JsonTypeInfo<T> Enum<T>(JsonSerializerOptions options)
@@ -72,6 +161,25 @@ public static class LayeredJson
         return JsonMetadataServices.CreateValueInfo<IReadOnlySet<T>>(
             options: options,
             converter: new ReadOnlySetConverter<T>());
+    }
+
+    private sealed class UnsupportedConverter<T> : JsonConverter<T>
+    {
+        public override T Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options)
+        {
+            throw new NoSerializedFormException(typeof(T));
+        }
+
+        public override void Write(
+            Utf8JsonWriter writer,
+            T value,
+            JsonSerializerOptions options)
+        {
+            throw new NoSerializedFormException(typeof(T));
+        }
     }
 
     private sealed class ReadOnlySetConverter<T> : JsonConverter<IReadOnlySet<T>>

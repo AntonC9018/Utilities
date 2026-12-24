@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 
@@ -50,7 +51,11 @@ public sealed class TreeSerializer
 
     private void WriteConfigs(Utf8JsonWriter writer, MutableNode layer)
     {
-        foreach (var config in layer.Configs)
+        // The nodes keep no order, and a file should only change where its values do.
+        var configs = layer.Configs.OrderBy(
+            keySelector: x => x.Key.Value,
+            comparer: StringComparer.Ordinal);
+        foreach (var config in configs)
         {
             if (config.Container.GetValue() is not { } value)
             {
@@ -76,9 +81,12 @@ public sealed class TreeSerializer
     {
         using var buffer = new MemoryStream();
         await input.CopyToAsync(buffer);
-        ReadLayers(
-            json: buffer.GetBuffer().AsSpan(start: 0, length: (int) buffer.Length),
-            findLayer: findLayer);
+        var json = buffer.GetBuffer().AsSpan(start: 0, length: (int) buffer.Length);
+        if (json.StartsWith(Encoding.UTF8.Preamble))
+        {
+            json = json[Encoding.UTF8.Preamble.Length..];
+        }
+        ReadLayers(json: json, findLayer: findLayer);
     }
 
     private void ReadLayers(ReadOnlySpan<byte> json, Func<Layer?, PendingConfigs, NodeBuilder> findLayer)

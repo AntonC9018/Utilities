@@ -22,13 +22,13 @@ public sealed class MutableNode
         return container;
     }
 
-    public MaybeNodeDataContainer<T> Get<T>(NodeDataKey<T> key) where T : class
+    public MaybeNodeDataContainer<T> Get<T>(NodeDataKey<T> key) where T : class, INodeData<T>
     {
         var container = _configs.GetValueOrDefault(key.Value, null!);
         return new(container);
     }
 
-    public NodeDataContainer<T> GetOrAdd<T>(NodeDataKey<T> key) where T : class
+    public NodeDataContainer<T> GetOrAdd<T>(NodeDataKey<T> key) where T : class, INodeData<T>
     {
         var container = _configs.GetOrAdd(key.Value, _ => new());
         return new(container);

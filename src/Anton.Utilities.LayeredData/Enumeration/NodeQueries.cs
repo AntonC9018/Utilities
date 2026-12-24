@@ -1,5 +1,4 @@
 using Anton.Utilities.LayeredData.TreeEnumeration.Infrastructure;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Anton.Utilities.LayeredData.TreeEnumeration;
 
@@ -42,7 +41,7 @@ public static class LayerQueries
             return node.ChildNodes.Count == 0;
         }
 
-        public T? GetValue<T>(NodeDataKey<T> key) where T : class
+        public T? GetValue<T>(NodeDataKey<T> key) where T : class, INodeData<T>
         {
             var t = node.Get(key);
             if (!t.Exists)
@@ -66,9 +65,11 @@ public static class LayerQueries
         this NodePath path,
         NodeDataKey<T> key,
         IServiceProvider serviceProvider)
-        where T : class
+        where T : class, INodeData<T>
     {
-        var basicOperations = serviceProvider.GetRequiredService<IBasicOperations<T>>();
+        var basicOperations = LayeredServices.Operations<T>(
+            services: serviceProvider,
+            registrationMethod: T.RegistrationMethod);
         T? current = null;
 
         foreach (var node in path.Path)

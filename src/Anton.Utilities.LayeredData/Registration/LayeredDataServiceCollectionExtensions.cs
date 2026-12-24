@@ -50,7 +50,8 @@ internal sealed class ConfigureLayeredJson(LayeredJsonResolver resolver)
     {
         if (name == TreeSerializer.ServiceKey)
         {
-            options.TypeInfoResolver = resolver;
+            // The application can add resolvers for what its converters serialize.
+            options.TypeInfoResolverChain.Insert(index: 0, item: resolver);
         }
     }
 }

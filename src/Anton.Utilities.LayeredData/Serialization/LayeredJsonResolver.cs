@@ -23,10 +23,10 @@ internal sealed class LayeredJsonResolver : IJsonTypeInfoResolver
         _hierarchies = hierarchyMembers.ToLookup(keySelector: x => x.Root, elementSelector: x => x);
     }
 
-    public JsonTypeInfo GetTypeInfo(Type type, JsonSerializerOptions options)
+    public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
     {
-        var ret = FindTypeInfo(type: type, options: options) ?? throw new NoSerializedFormException(type);
-        if (ret.Kind == JsonTypeInfoKind.Object && _hierarchies.Contains(type))
+        var ret = FindTypeInfo(type: type, options: options);
+        if (ret?.Kind == JsonTypeInfoKind.Object && _hierarchies.Contains(type))
         {
             ret.PolymorphismOptions = CreatePolymorphismOptions(type);
         }

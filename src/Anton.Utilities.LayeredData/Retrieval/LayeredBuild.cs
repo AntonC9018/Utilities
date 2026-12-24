@@ -15,6 +15,9 @@ public static class LayeredBuild
         return items.Select(mapper.Map).ToArray();
     }
 
+    /// <summary>An immutable array that nobody created has no items, but fails when it is read.</summary>
+    public static ImmutableArray<T> Created<T>(ImmutableArray<T> items) => items.IsDefault ? [] : items;
+
     public static IReadOnlyDictionary<TKey, TTo> Values<TKey, TFrom, TTo>(
         IEnumerable<KeyValuePair<TKey, TFrom>> items,
         IEqualityComparer<TKey>? keyComparer,

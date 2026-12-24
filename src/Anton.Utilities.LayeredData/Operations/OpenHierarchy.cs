@@ -83,7 +83,7 @@ internal sealed class OpenHierarchyMember<TRoot, T>() : OpenHierarchyMember<TRoo
 
 /// <summary>
 /// Merges values of the same concrete type and replaces a value of another one. Items of a list
-/// have equal keys only when their types match, unless the root type has a key of its own.
+/// have equal keys only when their types match.
 /// </summary>
 internal sealed class OpenHierarchyOperations<TRoot>
     : IMerger<TRoot>,

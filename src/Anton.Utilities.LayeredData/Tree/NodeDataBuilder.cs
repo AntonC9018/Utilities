@@ -1,9 +1,7 @@
-using Microsoft.Extensions.DependencyInjection;
-
 namespace Anton.Utilities.LayeredData;
 
 public readonly struct NodeDataBuilder<T>
-    where T : class
+    where T : class, INodeData<T>
 {
     private readonly NodeBuilder _node;
     public NodeDataKey<T> DataKey { get; }
@@ -31,7 +29,7 @@ public static class NodeDataBuilderExtensions
         }
 
         public NodeDataBuilder<T> Builder<T>(NodeDataKey<T> key)
-            where T : class
+            where T : class, INodeData<T>
         {
             return new(node: builder, dataKey: key);
         }
@@ -43,8 +41,18 @@ public static class NodeDataBuilderExtensions
     }
 
     extension<T>(NodeDataBuilder<T> builder)
-        where T : class
+        where T : class, INodeData<T>
     {
+        private IBasicOperations<T> Operations
+        {
+            get
+            {
+                return LayeredServices.Operations<T>(
+                    services: builder.SingletonServiceProvider,
+                    registrationMethod: T.RegistrationMethod);
+            }
+        }
+
         public T ConfigureValue(Action<T> configure)
         {
             var val = builder.Value();
@@ -55,8 +63,7 @@ public static class NodeDataBuilderExtensions
         public T CopyValue(T value)
         {
             var x = builder.Enable();
-            value = builder.SingletonServiceProvider.GetRequiredService<IBasicOperations<T>>()
-                .Copy(value);
+            value = builder.Operations.Copy(value);
             x.SetValue(value);
             return value;
         }
@@ -66,8 +73,7 @@ public static class NodeDataBuilderExtensions
             var x = builder.Enable();
             if (x.GetValue() is not { } val)
             {
-                val = builder.SingletonServiceProvider.GetRequiredService<IBasicOperations<T>>()
-                    .Empty();
+                val = builder.Operations.Empty();
                 if (val is null)
                 {
                     throw new NullBasicOperationsValueException(typeof(T));

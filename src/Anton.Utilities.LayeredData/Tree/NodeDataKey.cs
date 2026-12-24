@@ -3,7 +3,7 @@ namespace Anton.Utilities.LayeredData;
 /// <summary>The name of a config in the tree and in its serialized form.</summary>
 public readonly record struct NodeDataKey(string Value);
 
-public readonly record struct NodeDataKey<T>(NodeDataKey Value) where T : class
+public readonly record struct NodeDataKey<T>(NodeDataKey Value) where T : class, INodeData<T>
 {
     public static bool operator ==(NodeDataKey<T> self, NodeDataKey other) => self.Value == other;
     public static bool operator !=(NodeDataKey<T> self, NodeDataKey other) => !(self == other);
@@ -20,7 +20,7 @@ public interface ILayeredData
 
 /// <summary>A config kept in the nodes of the tree. Generated for <see cref="LayeredDataAttribute"/>.</summary>
 public interface INodeData<T> : ILayeredData
-    where T : class
+    where T : class, INodeData<T>
 {
     static abstract NodeDataKey<T> Key { get; }
 }

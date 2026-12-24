@@ -27,7 +27,7 @@ internal sealed class ConfigDataSource<T>() : DataSource(typeof(T))
 }
 
 internal sealed class BuiltDataSource<TConfig, TBuilt>() : DataSource(typeof(TBuilt))
-    where TConfig : class, ILayeredData
+    where TConfig : class, INodeData<TConfig>
     where TBuilt : class
 {
     public override object? Read(DataProvider provider, IServiceProvider services)
@@ -37,7 +37,9 @@ internal sealed class BuiltDataSource<TConfig, TBuilt>() : DataSource(typeof(TBu
             return null;
         }
 
-        var mapper = services.GetRequiredService<IDataMapper<TConfig, TBuilt>>();
+        var mapper = LayeredServices.Mapper<TConfig, TBuilt>(
+            services: services,
+            registrationMethod: TConfig.RegistrationMethod);
         return mapper.Map(config);
     }
 }

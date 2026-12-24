@@ -118,11 +118,25 @@ public sealed class LayeredDataModuleAttribute(string name) : Attribute
 
 /// <summary>
 /// Written by the generator: which method registers the layered data of this assembly, and for which
-/// types, so that generators of other projects can use them.
+/// types, so that the generators of other projects can use them.
 /// </summary>
 [AttributeUsage(AttributeTargets.Assembly)]
 public sealed class LayeredDataRegistrationAttribute(string methodName, params Type[] types) : Attribute
 {
     public string MethodName { get; } = methodName;
     public Type[] Types { get; } = types;
+
+    /// <summary>What the assembly has a handwritten <see cref="IMerger{T}"/> for.</summary>
+    public Type[] Mergers { get; init; } = [];
+
+    /// <summary>What the assembly has a handwritten <see cref="IBasicOperations{T}"/> for.</summary>
+    public Type[] Operations { get; init; } = [];
+
+    /// <summary>What the assembly has a handwritten <see cref="IKeyEqualityComparer{T}"/> for.</summary>
+    public Type[] KeyComparers { get; init; } = [];
+
+    /// <summary>
+    /// The classes that handwritten mappers read, each followed by the one it creates.
+    /// </summary>
+    public Type[] Mapped { get; init; } = [];
 }

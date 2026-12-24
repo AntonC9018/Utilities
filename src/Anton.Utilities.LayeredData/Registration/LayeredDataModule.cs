@@ -73,10 +73,14 @@ public readonly struct LayeredDataModule
         _services.TryAddSingleton<IBasicOperations<T>, ImmutableOperations<T>>();
     }
 
-    public void KeyedList<T>()
+    /// <param name="registrationMethod">Registers the operations of the items.</param>
+    public void KeyedList<T>(string registrationMethod)
         where T : class
     {
-        Operations<List<T>, KeyedListOperations<T>>(services => new(services));
+        Operations<List<T>, KeyedListOperations<T>>(services =>
+        {
+            return new(services: services, registrationMethod: registrationMethod);
+        });
     }
 
     public void OpenHierarchy<TRoot>()

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Anton.Utilities.LayeredData;
 
@@ -70,7 +69,9 @@ internal sealed class NodeDataDescriptor<T>() : NodeDataDescriptor(key: T.Key.Va
             return;
         }
 
-        var merger = node.SingletonServiceProvider.GetRequiredService<IMerger<T>>();
+        var merger = LayeredServices.Merger<T>(
+            services: node.SingletonServiceProvider,
+            registrationMethod: T.RegistrationMethod);
         container.SetValue(merger.Merge(from: typedValue, into: existing));
     }
 
