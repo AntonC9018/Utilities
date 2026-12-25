@@ -165,7 +165,10 @@ internal sealed record HandwrittenModel(INamedTypeSymbol Service, INamedTypeSymb
 internal sealed record MapperModel(ITypeSymbol Built, INamedTypeSymbol Mapper);
 
 /// <param name="Mapper">Null for the one that this project generates.</param>
-internal sealed record MapperReference(string BuiltName, INamedTypeSymbol? Mapper);
+internal sealed record MapperReference(
+    string BuiltName,
+    bool IsVisibleOutside,
+    INamedTypeSymbol? Mapper);
 
 internal sealed record HierarchyMemberModel(INamedTypeSymbol Root, INamedTypeSymbol Type);
 

@@ -144,6 +144,11 @@ internal static class Diagnostics
         title: "Name of a generated class is taken",
         message: "'{0}' has the name of the class that is generated for '{1}'; rename it");
 
+    public static readonly DiagnosticDescriptor HiddenSetter = Warning(
+        id: "AUL0029",
+        title: "Property has no visible setter",
+        message: "'{0}' doesn't take part, because this project can't see a setter; add a public 'set' or 'init', or suppress this if the property is computed");
+
     private static DiagnosticDescriptor Error(
         string id,
         string title,

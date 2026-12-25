@@ -15,6 +15,11 @@ public sealed class DiagnosticTests
     [InlineData("AUL0002", "[OpenHierarchy] [Built] public abstract class B { }")]
     [InlineData("AUL0002", "[LayeredData] public sealed partial class C { public int? BuiltC { get; set; } }")]
     [InlineData("AUL0002", "[LayeredData] public sealed partial class C { public List<I> X { get; set; } = []; } public sealed class I { [Key] public K? Id { get; set; } } public sealed class K { }")]
+    [InlineData("AUL0002", "[LayeredData] public sealed partial class C { public Own<int>? X { get; set; } } public sealed class Own<T> { public T? A { get; set; } }")]
+    [InlineData("AUL0002", "[LayeredData] public sealed partial class C { public List<Own<int>>? X { get; set; } } public sealed class Own<T> { [Key] public T? A { get; set; } }")]
+    [InlineData("AUL0002", "[Built] public abstract class C { public int? X { get; set; } }")]
+    [InlineData("AUL0002", "[Built] public sealed class C<T> { public int? X { get; set; } }")]
+    [InlineData("AUL0002", "[Built] public sealed class C { public I? X { get; set; } } public sealed class I { } internal sealed class B; internal sealed class M : IDataMapper<I, B> { public B Map(I x) => new(); }")]
     [InlineData("AUL0010", "[LayeredData] public sealed partial class C { public C(int x) { } }")]
     // Properties
     [InlineData("AUL0003", "[LayeredData] public sealed partial class C { public int X { get; set; } }")]
@@ -29,6 +34,11 @@ public sealed class DiagnosticTests
     [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public List<List<I>>? X { get; set; } } [GenerateOperations] public sealed class I { }")]
     [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public I[] X { get; set; } = []; } public sealed class I { [Key] public int K { get; set; } }")]
     [InlineData("AUL0006", "[LayeredData] public sealed partial class C { public int? X { get; } }")]
+    [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public S? X { get; set; } } public struct S { public List<string>? Items { get; set; } }")]
+    [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public (List<string> Items, int Count)? X { get; set; } }")]
+    [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public List<S>? X { get; set; } } public struct S { public int[]? Items { get; set; } }")]
+    [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public S? X { get; set; } } public struct S { public I? Item { get; set; } } public sealed class I { public int? A { get; set; } }")]
+    [InlineData("AUL0006", "[LayeredData] public sealed partial class C { [Obsolete(\"\", true)] public int? X { get; set; } }")]
     [InlineData("AUL0011", "[LayeredData] public sealed partial class C { public B? X { get; set; } } public abstract class B { }")]
     [InlineData("AUL0011", "[LayeredData] public sealed partial class C { public B? X { get; set; } } public class B { } public sealed class D : B { }")]
     [InlineData("AUL0011", "[LayeredData] public sealed partial class C { public List<B>? X { get; set; } } public class B { [Key] public int? K { get; set; } } public sealed class D : B { }")]
@@ -90,6 +100,9 @@ public sealed class DiagnosticTests
     [Theory]
     [InlineData("[LayeredData] public sealed partial class C { public int X { get; set; } public string? Y { get; set; } }")]
     [InlineData("[LayeredData] public sealed partial class C { [Copy] internal static int A(C x) => 1; public List<string> Y { get; set; } = []; }")]
+    [InlineData("[LayeredData] public sealed partial class C { public List<I> X { get; set; } = []; public int? Y { get; set; } } public sealed class I { public int? A { get; set; } }")]
+    [InlineData("[LayeredData] public sealed partial class C { public Own<int>? X { get; set; } public int? Y { get; set; } } public sealed class Own<T> { public T? A { get; set; } }")]
+    [InlineData("[LayeredData] public sealed class C { public int? Y { get; set; } } [LayeredData] public sealed partial class D { public int? Y { get; set; } }")]
     public void GeneratesTheRestDespiteAMistake(string source)
     {
         var run = GeneratorRun.Of(source);
@@ -122,6 +135,51 @@ public sealed class DiagnosticTests
 
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal(expected: "AUL0027", actual: diagnostic.Id);
+    }
+
+    [Theory]
+    [InlineData("AUL0027", "public sealed class I { public int? A { get; set; } }", "public I? X { get; set; }")]
+    [InlineData("AUL0027", "public sealed class I { public int? A { get; set; } }", "public List<I>? X { get; set; }")]
+    [InlineData("AUL0005", "public sealed record I(string Name, List<string> Items);", "public I? X { get; set; }")]
+    public void AnObjectOfAnotherProjectThatCanChangeIsNotShared(string id, string dependency, string property)
+    {
+        var run = GeneratorRun.OfReferencing(
+            dependency: dependency,
+            source: $"[LayeredData] public sealed partial class C {{ {property} }}");
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal(expected: id, actual: diagnostic.Id);
+    }
+
+    [Theory]
+    [InlineData("public sealed record I(string Name, IReadOnlyList<int> Items);", "public I? X { get; set; }")]
+    [InlineData("public sealed class I { public int? A { get; set; } }", "[Immutable] public I? X { get; set; }")]
+    [InlineData("[Immutable] public sealed class I { public int? A { get; set; } }", "public List<I>? X { get; set; }")]
+    [InlineData("public enum I { A }", "public (I, string)? X { get; set; }")]
+    [InlineData("public readonly record struct I(int A);", "public Dictionary<string, I>? X { get; set; }")]
+    public void AnObjectOfAnotherProjectThatNeverChangesIsShared(string dependency, string property)
+    {
+        var run = GeneratorRun.OfReferencing(
+            dependency: dependency,
+            source: $"[LayeredData] public sealed partial class C {{ {property} }}");
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    /// <summary>The compiled project doesn't say whether the property is computed or set privately.</summary>
+    [Theory]
+    [InlineData("LayeredData")]
+    [InlineData("Built")]
+    public void APropertyOfAnotherProjectWithoutAVisibleSetterIsReported(string attribute)
+    {
+        var run = GeneratorRun.OfReferencing(
+            dependency: "public class Base { public int? X { get; private set; } }",
+            source: $"[{attribute}] public sealed partial class C : Base {{ }}");
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal(expected: "AUL0029", actual: diagnostic.Id);
+        Assert.Empty(run.CompilationErrors);
     }
 
     /// <summary>The compiler reports such code, and the generator has to survive it.</summary>

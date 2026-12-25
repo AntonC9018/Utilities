@@ -21,8 +21,8 @@ layer a value came from.
 | `BasicOperations` | merge, copy, reset, properties, notes | |
 | `Building` | final values from incomplete ones | |
 | `Layers` | combine named layers, in a list or a tree | `BasicOperations`, `Trees` |
-| `Layers.Json` | save layers and read them back | `Layers` |
-| `ScopedConfigs` | read configs in a DI scope | `Layers` |
+| `Layers.Json` | save layers and read them back, with or without DI | `Layers`, `Microsoft.Extensions.Options` |
+| `ScopedConfigs` | read configs in a DI scope | `Layers`, `Microsoft.Extensions.DependencyInjection` |
 | `Generators` | the one source generator | |
 
 - **One generator for all of them.** The parts write into the same classes, so several generators
@@ -46,7 +46,8 @@ register themselves when their assembly loads. Only updates can ask for services
   config before and after an update would need a copy of it, and couldn't tell a value that was set
   again from one that was left alone.
 - **The two recorders that ship keep no values,** only the layers and paths. Configs can hold
-  secrets, and later layers change the same objects.
+  secrets, and later layers change the same objects. A path does name list items, by their key or,
+  in a list without keys, by the item itself.
 
 ### Editors and properties
 

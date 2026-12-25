@@ -7,6 +7,7 @@ namespace Anton.Utilities.Generators.Analysis;
 /// <summary>Decides what the built class of a config holds, and how missing values are handled.</summary>
 internal sealed class BuiltAnalyzer(
     Compilation compilation,
+    LayeredTypes types,
     PropertyAnalyzer properties,
     DiagnosticBag diagnostics,
     CancellationToken cancellationToken)
@@ -50,6 +51,7 @@ internal sealed class BuiltAnalyzer(
         }
 
         ReportTypeValidation(type);
+        ReportHiddenParts(source);
         return new(
             Source: source,
             FullName: LayeredTypes.GeneratedBuiltName(type),
@@ -80,6 +82,27 @@ internal sealed class BuiltAnalyzer(
                 descriptor: Diagnostics.RoleHasNoEffect,
                 symbol: symbol,
                 arguments: reason);
+        }
+    }
+
+    /// <summary>A public class can't show what a mapper creates when that isn't public.</summary>
+    private void ReportHiddenParts(LayeredTypeModel source)
+    {
+        if (!source.Type.IsVisibleOutside())
+        {
+            return;
+        }
+
+        foreach (var property in source.Properties)
+        {
+            var part = property.Collection?.Item ?? property.Value;
+            if (types.MapperOf(part) is { IsVisibleOutside: false } mapper)
+            {
+                diagnostics.Report(
+                    descriptor: Diagnostics.UnsupportedType,
+                    symbol: property.Symbol,
+                    arguments: $"it is public, but it is built into '{mapper.BuiltName.Replace(oldValue: "global::", newValue: "")}', which isn't; make both the same");
+            }
         }
     }
 

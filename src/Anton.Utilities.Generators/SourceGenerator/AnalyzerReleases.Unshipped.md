@@ -30,3 +30,4 @@ AUL0025 | Anton.Utilities | Error | Several types with one serialized name
 AUL0026 | Anton.Utilities | Warning | Saved values can't be read back
 AUL0027 | Anton.Utilities | Error | Type of another project has no operations
 AUL0028 | Anton.Utilities | Error | Name of a generated class is taken
+AUL0029 | Anton.Utilities | Warning | Property has no visible setter

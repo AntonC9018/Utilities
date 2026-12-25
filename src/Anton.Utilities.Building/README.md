@@ -1,7 +1,7 @@
 # Anton.Utilities.Building
 
 Turns a class whose values can be missing into one whose values are final: checked, with defaults
-filled in, and impossible to change. A source generator writes the second class and the code between
+filled in, and read-only. A source generator writes the second class and the code between
 them.
 
 ```csharp
@@ -28,6 +28,8 @@ int priority = order.Priority;
   as `IEnumerable<string>`. All the problems end up in one `InvalidValuesException`.
 - A nested class or list item gets its own built class when it has `[Built]`. Otherwise the built
   class holds it as it is.
+- Lists and other collections are shared with the source object and only shown as read-only, so
+  don't change the source after building it. A config from `ConstructValue` is a new object.
 - When the result has to look different, write a class that implements `IDataMapper<TFrom, TTo>`,
   and the generated code uses it wherever a `TFrom` is built. `OrderMapper.Instance` is the
   generated one.

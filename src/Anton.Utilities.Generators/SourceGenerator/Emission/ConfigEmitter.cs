@@ -22,7 +22,8 @@ internal static class ConfigEmitter
             .SelfAndBases()
             .Skip(1)
             .ToArray();
-        bool hasOwnKey = config.Type.GetMembers("Key").Any();
+        // A member can't have the name of its class either.
+        bool hasOwnKey = config.Type.Name == "Key" || config.Type.GetMembers("Key").Any();
         var inherited = bases
             .SelectMany(x => x.GetMembers("Key"))
             .ToArray();

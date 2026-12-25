@@ -112,14 +112,24 @@ internal sealed class PropertyAnalyzer(
             return false;
         }
 
-        bool isComputed = property.SetMethod is null && !IsAutomatic(property);
-        if (isComputed)
+        if (property.IsComputed())
         {
             return false;
         }
 
+        bool hidesSetter = property is { SetMethod: null, DeclaringSyntaxReferences.IsEmpty: true };
+        if (hidesSetter)
+        {
+            ReportHiddenSetter(property);
+            return false;
+        }
+
         string? problem = null;
-        if (property.DeclaredAccessibility != Accessibility.Public)
+        if (property.IsObsoleteError())
+        {
+            problem = "using it is an error, because it is obsolete; make that a warning";
+        }
+        else if (property.DeclaredAccessibility != Accessibility.Public)
         {
             problem = "it isn't public; make it public, or private";
         }
@@ -157,12 +167,13 @@ internal sealed class PropertyAnalyzer(
         return property.ContainingType.IsGenericType && !compilation.IsSettable(property);
     }
 
-    private static bool IsAutomatic(IPropertySymbol property)
+    /// <summary>What isn't public doesn't have to be visible in the compiled project at all.</summary>
+    private void ReportHiddenSetter(IPropertySymbol property)
     {
-        return property.ContainingType
-            .GetMembers()
-            .OfType<IFieldSymbol>()
-            .Any(x => x.AssociatedSymbol.Is(property));
+        if (property.DeclaredAccessibility == Accessibility.Public && !property.ContainingType.IsFromSystem())
+        {
+            diagnostics.Report(descriptor: Diagnostics.HiddenSetter, symbol: property);
+        }
     }
 
     private PropertyModel Model(
@@ -255,21 +266,40 @@ internal sealed class PropertyAnalyzer(
         return MergeShape.Replace;
     }
 
-    /// <summary>Such a class would be shared between layers, although its properties look like they merge.</summary>
+    /// <summary>Layers would share such a value, and updates of the config would change them all.</summary>
     private void ReportMissingOperations(IPropertySymbol property, ITypeSymbol value)
     {
-        bool isForeign = value is INamedTypeSymbol && !types.IsOwn(value);
-        if (!isForeign || LayeredTypes.IsImmutable(value))
+        if (LayeredTypes.IsImmutable(value))
         {
             return;
         }
 
-        if (value.HasAttribute(RuntimeNames.Built))
+        bool isOwnClass = types.IsOwn(value) && value.TypeKind == TypeKind.Class;
+        if (isOwnClass)
+        {
+            // Looking at it reports why it can't merge.
+            if (value is INamedTypeSymbol { IsAbstract: false } named)
+            {
+                uses.UseLayered(named);
+            }
+            return;
+        }
+
+        var mutable = SharedParts.FindMutable(value);
+        if (mutable.Is(value) || value.HasAttribute(RuntimeNames.Built))
         {
             diagnostics.Report(
                 descriptor: Diagnostics.OperationsMissing,
                 symbol: property,
                 arguments: value.Name);
+        }
+        else if (mutable is not null)
+        {
+            string name = mutable.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+            diagnostics.Report(
+                descriptor: Diagnostics.UnsupportedCollection,
+                symbol: property,
+                arguments: $"nothing copies the '{name}' inside it");
         }
     }
 
@@ -367,6 +397,11 @@ internal sealed class PropertyAnalyzer(
         if (!hasKey)
         {
             ReportItemsWithoutKey(property: property, item: item);
+            if (!LayeredTypes.IsHierarchyRoot(item))
+            {
+                uses.UseLayered((INamedTypeSymbol) item);
+                return copied;
+            }
         }
         uses.UseKeyedList(item);
         return MergeShape.Operations;

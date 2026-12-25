@@ -170,11 +170,25 @@ internal sealed class LayeredTypes
         if (IsOwn(named))
         {
             bool isPlainClass = named is { TypeKind: TypeKind.Class, IsAbstract: false };
-            return isPlainClass;
+            if (isPlainClass && CanName(named))
+            {
+                return true;
+            }
+            return false;
         }
 
         bool hasProperties = Referenced(named) is { HasProperties: true };
         return hasProperties;
+    }
+
+    /// <summary>Whether generated classes can be written for the type.</summary>
+    private bool CanName(INamedTypeSymbol type)
+    {
+        if (type.IsInGeneric() || !_compilation.IsAccessible(type))
+        {
+            return false;
+        }
+        return true;
     }
 
     /// <summary>What creates the built form of the type. Null when it appears unchanged.</summary>
@@ -191,14 +205,20 @@ internal sealed class LayeredTypes
             // A config can have several built classes, but as a part it has to have one.
             if (mappers is [var single])
             {
-                return new(BuiltName: single.Built.FullName(), Mapper: single.Mapper);
+                return new(
+                    BuiltName: single.Built.FullName(),
+                    IsVisibleOutside: single.Built.IsVisibleOutside(),
+                    Mapper: single.Mapper);
             }
             return null;
         }
 
         if (IsOwn(named) && CanHaveBuilt(named))
         {
-            return new(BuiltName: GeneratedBuiltName(named), Mapper: null);
+            return new(
+                BuiltName: GeneratedBuiltName(named),
+                IsVisibleOutside: named.IsVisibleOutside(),
+                Mapper: null);
         }
         return null;
     }
@@ -237,7 +257,7 @@ internal sealed class LayeredTypes
             return false;
         }
 
-        if (IsImmutable(type))
+        if (!CanName(type) || IsImmutable(type))
         {
             return false;
         }

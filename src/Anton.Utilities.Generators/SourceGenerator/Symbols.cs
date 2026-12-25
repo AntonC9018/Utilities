@@ -143,6 +143,14 @@ internal static class Symbols
         }
     }
 
+    /// <summary>Whether the type or one around it has type parameters.</summary>
+    public static bool IsInGeneric(this INamedTypeSymbol type)
+    {
+        return type
+            .SelfAndOuterTypes()
+            .Any(x => x.IsGenericType);
+    }
+
     public static IEnumerable<INamedTypeSymbol> BasesAndInterfaces(this INamedTypeSymbol type)
     {
         return type
@@ -270,6 +278,37 @@ internal static class Symbols
 
         bool areArgumentsVisible = named.TypeArguments.All(IsVisibleOutside);
         return areArgumentsVisible;
+    }
+
+    /// <summary>
+    /// Whether the property only shows other values. In another project this can't be told apart
+    /// from a private setter, and the answer is no.
+    /// </summary>
+    public static bool IsComputed(this IPropertySymbol property)
+    {
+        bool isDeclaredHere = !property.DeclaringSyntaxReferences.IsEmpty;
+        if (property.SetMethod is not null || !isDeclaredHere)
+        {
+            return false;
+        }
+
+        bool hasField = property.ContainingType
+            .GetMembers()
+            .OfType<IFieldSymbol>()
+            .Any(x => x.AssociatedSymbol.Is(property));
+        if (hasField)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Whether using the symbol is a compile error.</summary>
+    public static bool IsObsoleteError(this ISymbol symbol)
+    {
+        var arguments = symbol.FindAttribute("System.ObsoleteAttribute")?.ConstructorArguments;
+        bool isError = arguments is [_, { Value: true }];
+        return isError;
     }
 
     /// <summary>Whether generated code can assign the property of an existing object.</summary>

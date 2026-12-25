@@ -388,13 +388,6 @@ internal sealed class ModuleAnalyzer : ITypeUses
             arguments: "[Built] is for classes whose properties merge; remove it, or map the class with an IDataMapper");
     }
 
-    private static bool IsInGeneric(INamedTypeSymbol type)
-    {
-        return type
-            .SelfAndOuterTypes()
-            .Any(x => x.IsGenericType);
-    }
-
     private void ReportSeveralBuilt(INamedTypeSymbol type, LayeredTypes types)
     {
         bool canHaveSeveral = type.HasAttribute(RuntimeNames.LayeredData) || !types.IsOwn(type);
@@ -513,7 +506,7 @@ internal sealed class ModuleAnalyzer : ITypeUses
             }
 
             var built = (INamedTypeSymbol) model.Built;
-            if (IsInGeneric(built))
+            if (built.IsInGeneric())
             {
                 continue;
             }
@@ -593,16 +586,19 @@ internal sealed class ModuleAnalyzer : ITypeUses
         var ret = ImmutableArray.CreateBuilder<LayeredTypeModel>();
         foreach (var type in ownTypes)
         {
-            bool isBuilt = type.HasAttribute(RuntimeNames.Built) && types.CanHaveBuilt(type);
+            // What replaces each other whole is reported already.
+            bool isReplaced = LayeredTypes.IsImmutable(type) || LayeredTypes.IsHierarchyRoot(type);
+            bool isBuilt = type.HasAttribute(RuntimeNames.Built) && !isReplaced;
             if (!isBuilt || _seen.Contains(type))
             {
                 continue;
             }
 
-            if (!IsUsable(type))
+            if (!IsUsable(type) || !types.CanHaveBuilt(type))
             {
                 continue;
             }
+            _diagnostics.Owner = type;
 
             _roles.ReportUnusedOperations(type);
             var typeProperties = properties.Analyze(
@@ -617,6 +613,7 @@ internal sealed class ModuleAnalyzer : ITypeUses
                 Roles: roles,
                 Constructor: null));
         }
+        _diagnostics.Owner = null;
         return ret.ToImmutable();
     }
 
@@ -686,7 +683,7 @@ internal sealed class ModuleAnalyzer : ITypeUses
         {
             problem = "it has to be a class that isn't abstract or static";
         }
-        else if (type.SelfAndOuterTypes().Any(x => x.IsGenericType))
+        else if (type.IsInGeneric())
         {
             problem = "it is generic; put [Immutable] on it to replace it whole";
         }
@@ -753,6 +750,7 @@ internal sealed class ModuleAnalyzer : ITypeUses
     {
         var analyzer = new BuiltAnalyzer(
             compilation: _compilation,
+            types: types,
             properties: properties,
             diagnostics: _diagnostics,
             cancellationToken: _cancellationToken);

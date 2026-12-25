@@ -16,13 +16,14 @@ internal sealed class EditorEmitter(EmissionContext context)
         string documented = EmissionContext.Documented(type);
         string accessibility = context.ClassNames.Accessibility(type);
         string name = context.ClassNames.Name(type: type, suffix: GeneratedNames.EditorSuffix);
+        var names = new EditorNames(className: name, properties: MembersOf(model));
         using var writer = context.StartFile(type);
         writer.WriteLine();
         writer.WriteLine($"/// <summary>Changes an object of {documented} directly, and notes every change.</summary>");
-        writer.WriteLine($"{accessibility} readonly struct {name}({typeName} owner, {Runtime}.OperationContext context)");
+        writer.WriteLine($"{accessibility} readonly struct {name}({typeName} {names.Owner}, {Runtime}.OperationContext {names.Context})");
         using (writer.WriteBlock())
         {
-            WriteMembers(writer: writer, model: model, name: name);
+            WriteMembers(writer: writer, model: model, names: names);
         }
 
         string extensions = context.ClassNames.Name(type: type, suffix: GeneratedNames.EditorExtensionsSuffix);
@@ -38,26 +39,15 @@ internal sealed class EditorEmitter(EmissionContext context)
     private void WriteMembers(
         IndentedTextWriter writer,
         LayeredTypeModel model,
-        string name)
+        EditorNames names)
     {
         var members = context.PropertiesOf(model);
-        var names = new MemberNames(name);
-        var properties = model.Properties
-            .Where(members.Has)
-            .ToArray();
-
-        // The properties get their own names before anything else that the class needs.
-        var memberNames = new Dictionary<IPropertySymbol, string>(SymbolEqualityComparer.Default);
-        foreach (var property in properties.Where(IsMember))
-        {
-            string memberName = names.Unique(property.Symbol.Name);
-            memberNames.Add(key: property.Symbol, value: memberName);
-        }
-
+        string owner = names.Owner;
+        string contextName = names.Context;
         string value = names.Unique("Value");
         writer.WriteLine("/// <summary>The object that changes.</summary>");
-        writer.WriteLine($"public {model.Type.FullName()} {value} => owner;");
-        foreach (var property in properties)
+        writer.WriteLine($"public {model.Type.FullName()} {value} => {owner};");
+        foreach (var property in model.Properties.Where(members.Has))
         {
             string reference = members.Reference(property);
             string typeName = property.Symbol.Type.DeclaredName();
@@ -66,20 +56,20 @@ internal sealed class EditorEmitter(EmissionContext context)
             if (PropertiesEmitter.HasListProperty(property))
             {
                 string item = property.Collection!.Item.DeclaredName();
-                string memberName = memberNames[property.Symbol];
+                string memberName = names.Of(property);
                 writer.WriteLine(Inherited(property));
-                writer.WriteLine($"{accessibility} {Runtime}.ListEditor<{model.Type.FullName()}, {item}> {memberName} => new({reference}, owner, context);");
+                writer.WriteLine($"{accessibility} {Runtime}.ListEditor<{model.Type.FullName()}, {item}> {memberName} => new({reference}, {owner}, {contextName});");
                 continue;
             }
 
             bool isKey = property.Symbol.HasAttribute(RuntimeNames.Key);
             if (property.Shape == MergeShape.Replace)
             {
-                string memberName = memberNames[property.Symbol];
+                string memberName = names.Of(property);
                 writer.WriteLine(Inherited(property));
                 if (isKey)
                 {
-                    writer.WriteLine($"{accessibility} {typeName} {memberName} => owner.{property.Name};");
+                    writer.WriteLine($"{accessibility} {typeName} {memberName} => {owner}.{property.Name};");
                     continue;
                 }
 
@@ -88,13 +78,14 @@ internal sealed class EditorEmitter(EmissionContext context)
                     writer: writer,
                     property: property,
                     declaration: $"{accessibility} {typeName} {memberName}",
-                    path: path);
+                    path: path,
+                    names: names);
             }
             else
             {
                 string setter = names.Unique($"Set{property.Symbol.Name}");
                 writer.WriteLine($"/// <summary>Replaces <see cref=\"{Reference(property)}\"/> with a copy of the value.</summary>");
-                writer.WriteLine($"{accessibility} void {setter}({typeName} value) => {reference}.Set(owner, value, context);");
+                writer.WriteLine($"{accessibility} void {setter}({typeName} value) => {reference}.Set({owner}, value, {contextName});");
             }
 
             if (PropertiesEmitter.CanReset(property))
@@ -102,9 +93,19 @@ internal sealed class EditorEmitter(EmissionContext context)
                 string reset = names.Unique($"Reset{property.Symbol.Name}");
                 writer.WriteLine();
                 writer.WriteLine($"/// <summary>Leaves <see cref=\"{Reference(property)}\"/> as if nothing had set it.</summary>");
-                writer.WriteLine($"{accessibility} void {reset}() => {reference}.Reset(owner, context);");
+                writer.WriteLine($"{accessibility} void {reset}() => {reference}.Reset({owner}, {contextName});");
             }
         }
+    }
+
+    private IPropertySymbol[] MembersOf(LayeredTypeModel model)
+    {
+        var members = context.PropertiesOf(model);
+        return model.Properties
+            .Where(members.Has)
+            .Where(IsMember)
+            .Select(x => x.Symbol)
+            .ToArray();
     }
 
     /// <summary>Whether the editor has the property itself, and not only methods that change it.</summary>
@@ -123,21 +124,22 @@ internal sealed class EditorEmitter(EmissionContext context)
         IndentedTextWriter writer,
         PropertyModel property,
         string declaration,
-        string path)
+        string path,
+        EditorNames names)
     {
         writer.WriteLine(declaration);
         using (writer.WriteBlock())
         {
-            writer.WriteLine($"get => owner.{property.Name};");
+            writer.WriteLine($"get => {names.Owner}.{property.Name};");
             writer.WriteLine("set");
             using (writer.WriteBlock())
             {
                 string assignment = context.Objects.Assign(
-                    target: "owner",
+                    target: names.Owner,
                     property: property.Symbol,
                     value: "value");
                 string type = property.Symbol.Type.FullName();
-                writer.WriteLine($"context.In({path}).NoteSet<{type}>(owner.{property.Name}, value);");
+                writer.WriteLine($"{names.Context}.In({path}).NoteSet<{type}>({names.Owner}.{property.Name}, value);");
                 writer.WriteLine(assignment);
             }
         }
@@ -163,14 +165,14 @@ internal sealed class EditorEmitter(EmissionContext context)
         writer.WriteLine($"public static void Edit(this {layers}.NodeDataBuilder<{type}> builder, global::System.Action<{editor}> edit)");
         using (writer.WriteBlock())
         {
-            writer.WriteLine($"builder.AddUpdate(({type} value, {layers}.UpdateContext context) => edit(value.Edit(context.Operation)));");
+            writer.WriteLine($"builder.AddUpdate(({type} value, {layers}.UpdateContext context) => edit(new(value, context.Operation)));");
         }
         writer.WriteLine();
         writer.WriteLine("/// <summary>Adds an update that changes the value with an editor, and can use what the update gets.</summary>");
         writer.WriteLine($"public static void Edit(this {layers}.NodeDataBuilder<{type}> builder, global::System.Action<{editor}, {layers}.UpdateContext> edit)");
         using (writer.WriteBlock())
         {
-            writer.WriteLine($"builder.AddUpdate(({type} value, {layers}.UpdateContext context) => edit(value.Edit(context.Operation), context));");
+            writer.WriteLine($"builder.AddUpdate(({type} value, {layers}.UpdateContext context) => edit(new(value, context.Operation), context));");
         }
     }
 

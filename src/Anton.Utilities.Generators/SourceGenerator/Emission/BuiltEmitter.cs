@@ -13,7 +13,8 @@ internal sealed class BuiltEmitter(EmissionContext context)
     public string EmitClass(BuiltModel built)
     {
         var type = built.Source.Type;
-        bool isRead = context.Module.Features.HasScopedConfigs && type.HasAttribute(RuntimeNames.LayeredData);
+        bool isRead = context.Module.Features.HasScopedConfigs
+            && context.Module.Configs.Any(x => x.Type.Is(type));
         string accessibility = SyntaxFacts.GetText(type.DeclaredAccessibility);
         string bases = "";
         if (isRead)
