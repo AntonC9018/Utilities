@@ -129,6 +129,9 @@ public sealed class LayerSerializer
                 configJson.MergeInto(layer: target, value: config.Value);
             }
         }
+
+        // Throws when there is something after the array.
+        reader.Read();
     }
 
     private PendingConfigs ReadLayer(ref Utf8JsonReader reader, out Layer? layer)

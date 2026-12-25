@@ -94,6 +94,25 @@ public sealed class SerializationTests
         await Assert.ThrowsAnyAsync<JsonException>(() => tree.ReadIntoRoot("""[{"RegistryConfig":{"""));
     }
 
+    [Theory]
+    [InlineData("[] []")]
+    [InlineData("[]]")]
+    [InlineData("[{}] x")]
+    public async Task TextAfterTheLayersIsRefused(string json)
+    {
+        using var tree = new TestTree();
+
+        await Assert.ThrowsAnyAsync<JsonException>(() => tree.ReadIntoRoot(json));
+    }
+
+    [Fact]
+    public async Task ALineBreakAtTheEndIsFine()
+    {
+        using var tree = new TestTree();
+
+        await tree.ReadIntoRoot("[]\n");
+    }
+
     [Fact]
     public async Task AConverterOfTheApplicationIsUsed()
     {
