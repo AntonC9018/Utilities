@@ -1,6 +1,7 @@
-using Anton.Utilities.LayeredData.TreeEnumeration;
+using Anton.Utilities.Layers;
+using Anton.Utilities.Trees;
 
-namespace Anton.Utilities.LayeredData;
+namespace Anton.Utilities.ScopedConfigs;
 
 // Type-erased marker config.
 // Should be cast in GetCurrentPath.
@@ -9,7 +10,7 @@ public readonly record struct MarkerData(object Value);
 public interface IMarkerDataHelper
 {
     MarkerData GetMarkerData(IServiceProvider sp);
-    NodePath? GetCurrentPath(MarkerData data);
+    NodePath<MutableNode>? GetCurrentPath(MarkerData data);
 }
 
 public abstract class MarkerDataHelperBase<T> : IMarkerDataHelper
@@ -21,7 +22,7 @@ public abstract class MarkerDataHelperBase<T> : IMarkerDataHelper
         return new(c);
     }
 
-    NodePath? IMarkerDataHelper.GetCurrentPath(MarkerData data)
+    NodePath<MutableNode>? IMarkerDataHelper.GetCurrentPath(MarkerData data)
     {
         if (data.Value is not T c)
         {
@@ -40,5 +41,5 @@ public abstract class MarkerDataHelperBase<T> : IMarkerDataHelper
     }
 
     public abstract T GetMarkerData(IServiceProvider sp);
-    public abstract NodePath? GetCurrentPath(T marker);
+    public abstract NodePath<MutableNode>? GetCurrentPath(T marker);
 }
