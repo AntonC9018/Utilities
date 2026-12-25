@@ -402,10 +402,10 @@ internal sealed class JsonAnalyzer(
         var marked = type.InstanceConstructors.FirstOrDefault(x => x.HasAttribute(ConstructorAttribute));
         if (marked is not null)
         {
-            var result1 = UsableOrNull(constructor: marked, usesPrivate: true);
-            if (result1 is not null)
+            var usable = UsableOrNull(constructor: marked, usesPrivate: true);
+            if (usable is not null)
             {
-                return result1;
+                return usable;
             }
 
             return null;

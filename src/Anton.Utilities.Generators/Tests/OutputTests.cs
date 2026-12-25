@@ -156,6 +156,31 @@ public sealed class OutputTests
         Assert.Contains(expectedSubstring: expected, actualString: run.TextOf(file));
     }
 
+    /// <summary>Compiled record structs no longer say that they are records.</summary>
+    [Fact]
+    public void AnOptionalWrapperOfAnotherProjectCanBeLeftUnset()
+    {
+        // The members that the generator of the wrappers would add.
+        const string dependency = """
+            [Wrapper(OptionalType = typeof(OptionalLimit))]
+            public readonly record struct Limit(int Value);
+
+            public readonly record struct OptionalLimit(int Value)
+            {
+                public static OptionalLimit Null => default;
+                public bool HasValue => Value != 0;
+                public Limit ValueOrThrow => new(Value);
+            }
+            """;
+        const string source = "[LayeredData] public sealed partial class C { public OptionalLimit X { get; set; } }";
+
+        var run = GeneratorRun.OfReferencing(dependency: dependency, source: source);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.Contains(expectedSubstring: "X.HasValue", actualString: run.TextOf("C.Operations"));
+    }
+
     [Fact]
     public void ProjectsWithTheSameLastNameCanBeRegisteredTogether()
     {

@@ -20,17 +20,15 @@ internal sealed class Wrappers
 
         if (named.HasAttribute(RuntimeNames.Wrapper))
         {
-            var result1 = Create(wrapper: named, optional: null);
-            if (result1 is not null)
+            var wrapped = Create(wrapper: named, optional: null);
+            if (wrapped is null)
             {
-                return result1;
+                return null;
             }
-
-            return null;
+            return wrapped;
         }
 
-        // An optional type is an empty record struct in the source.
-        if (!named.IsRecord)
+        if (!CanBeOptional(named))
         {
             return null;
         }
@@ -42,12 +40,29 @@ internal sealed class Wrappers
         }
 
         var result = Create(wrapper: wrapper, optional: named);
-        if (result is not null)
+        if (result is null)
         {
-            return result;
+            return null;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Looking for the wrapper of a type means going through its whole assembly, so this leaves out
+    /// the types that can't have one.
+    /// </summary>
+    private static bool CanBeOptional(INamedTypeSymbol type)
+    {
+        // An empty record struct in the source.
+        if (type.IsRecord)
+        {
+            return true;
         }
 
-        return null;
+        // Compiled record structs look like any other struct, but have the generated members.
+        var generated = type.GetMembers("ValueOrThrow");
+        bool isCompiledWrapper = !generated.IsEmpty;
+        return isCompiledWrapper;
     }
 
     private static WrapperModel? Create(INamedTypeSymbol wrapper, INamedTypeSymbol? optional)

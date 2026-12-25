@@ -52,7 +52,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor NoConstructor = Error(
         id: "AUL0010",
         title: "Type can't be created",
-        message: "'{0}' needs a constructor without parameters, or a static method with [Empty]");
+        message: "'{0}' needs a constructor without parameters, a static method with [Empty], or [Immutable] when it never changes");
 
     public static readonly DiagnosticDescriptor AbstractValue = Error(
         id: "AUL0011",
