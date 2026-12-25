@@ -433,6 +433,8 @@ internal sealed class ModuleAnalyzer : ITypeUses
 
     private string AssemblyName => _compilation.AssemblyName ?? "Assembly";
 
+    private const string ClassSuffix = "LayeredData";
+
     private ModuleName Name()
     {
         var attribute = _compilation.Assembly.FindAttribute(RuntimeNames.Module);
@@ -440,7 +442,7 @@ internal sealed class ModuleAnalyzer : ITypeUses
         {
             string lastPart = AssemblyName.Split('.').Last();
             string projectName = Symbols.ToIdentifier(lastPart);
-            string projectClass = $"{projectName}LayeredData";
+            string projectClass = $"{projectName}{ClassSuffix}";
             return new(RegistrationMethod: $"Add{projectClass}", Class: projectClass);
         }
 
@@ -456,7 +458,7 @@ internal sealed class ModuleAnalyzer : ITypeUses
 
         string identifier = Symbols.ToIdentifier(name);
         string registrationMethod = $"Add{identifier}";
-        string className = $"{identifier}LayeredData";
+        string className = identifier.EndsWith(value: ClassSuffix, comparisonType: StringComparison.Ordinal) ? identifier : $"{identifier}{ClassSuffix}";
         return new(RegistrationMethod: registrationMethod, Class: className);
     }
 

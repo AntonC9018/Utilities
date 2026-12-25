@@ -223,6 +223,7 @@ public sealed class OutputTests
                 """);
 
         Assert.Empty(run.CompilationErrors);
+        Assert.Contains(expectedSubstring: "class SharedLayeredData", actualString: run.TextOf("LayeredData"));
     }
 
     [Fact]
