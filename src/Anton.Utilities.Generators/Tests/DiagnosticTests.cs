@@ -1,4 +1,4 @@
-namespace Anton.Utilities.LayeredData.Generators.Tests;
+namespace Anton.Utilities.Generators.Tests;
 
 public sealed class DiagnosticTests
 {
@@ -10,7 +10,7 @@ public sealed class DiagnosticTests
     [InlineData("AUL0002", "[LayeredData] public sealed partial class C<T> { }")]
     [InlineData("AUL0002", "public static partial class O { [LayeredData] private sealed partial class C { } }")]
     [InlineData("AUL0002", "[LayeredData] public static partial class C { }")]
-    [InlineData("AUL0002", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [LayeredPart] public class I : List<int> { }")]
+    [InlineData("AUL0002", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [GenerateOperations] public class I : List<int> { }")]
     [InlineData("AUL0002", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [Built] [Immutable] public sealed class I { }")]
     [InlineData("AUL0002", "[OpenHierarchy] [Built] public abstract class B { }")]
     [InlineData("AUL0002", "[LayeredData] public sealed partial class C { public int? BuiltC { get; set; } }")]
@@ -26,13 +26,13 @@ public sealed class DiagnosticTests
     [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public int[,]? X { get; set; } }")]
     [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public IReadOnlyList<List<int>>? X { get; set; } }")]
     [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public Dictionary<string, Queue<int>>? X { get; set; } }")]
-    [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public List<List<I>>? X { get; set; } } [LayeredPart] public sealed class I { }")]
+    [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public List<List<I>>? X { get; set; } } [GenerateOperations] public sealed class I { }")]
     [InlineData("AUL0005", "[LayeredData] public sealed partial class C { public I[] X { get; set; } = []; } public sealed class I { [Key] public int K { get; set; } }")]
     [InlineData("AUL0006", "[LayeredData] public sealed partial class C { public int? X { get; } }")]
     [InlineData("AUL0011", "[LayeredData] public sealed partial class C { public B? X { get; set; } } public abstract class B { }")]
     [InlineData("AUL0011", "[LayeredData] public sealed partial class C { public B? X { get; set; } } public class B { } public sealed class D : B { }")]
     [InlineData("AUL0011", "[LayeredData] public sealed partial class C { public List<B>? X { get; set; } } public class B { [Key] public int? K { get; set; } } public sealed class D : B { }")]
-    [InlineData("AUL0012", "[LayeredData] public sealed partial class C { public I X { get; set; } = new() { A = 1 }; } [LayeredPart] public sealed class I { public int? A { get; set; } }")]
+    [InlineData("AUL0012", "[LayeredData] public sealed partial class C { public I X { get; set; } = new() { A = 1 }; } [GenerateOperations] public sealed class I { public int? A { get; set; } }")]
     [InlineData("AUL0012", "[LayeredData] public sealed partial class C { public List<int> X { get; set; } = new([1]); }")]
     [InlineData("AUL0012", "[LayeredData] public sealed partial class C { public List<int> X { get; set; } = Defaults(); private static List<int> Defaults() => [1]; }")]
     [InlineData("AUL0012", "[LayeredData] public sealed partial class C { public int? X { get; set; } = 1; }")]
@@ -43,9 +43,9 @@ public sealed class DiagnosticTests
     [InlineData("AUL0009", "[LayeredData] public sealed partial class C { [Copy] private C A() => this; }")]
     [InlineData("AUL0017", "[LayeredData] public sealed partial class C { [MergeMethod(\"Nope\")] public int? X { get; set; } }")]
     [InlineData("AUL0018", "public class B { [Copy] internal B A() => this; } [LayeredData] public sealed partial class C : B { }")]
-    [InlineData("AUL0018", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [LayeredPart] public sealed class I { [Default(1)] public int? A { get; set; } }")]
-    [InlineData("AUL0018", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [LayeredPart] public sealed class I { [Range(1, 2)] public int? A { get; set; } }")]
-    [InlineData("AUL0018", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [LayeredPart] public sealed class I { [Validate] internal static void Check(I x) { } }")]
+    [InlineData("AUL0018", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [GenerateOperations] public sealed class I { [Default(1)] public int? A { get; set; } }")]
+    [InlineData("AUL0018", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [GenerateOperations] public sealed class I { [Range(1, 2)] public int? A { get; set; } }")]
+    [InlineData("AUL0018", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [GenerateOperations] public sealed class I { [Validate] internal static void Check(I x) { } }")]
     // Defaults and validation
     [InlineData("AUL0016", "[LayeredData] public sealed partial class C { [Default(1.5)] public int? X { get; set; } }")]
     [InlineData("AUL0016", "[LayeredData] public sealed partial class C { [Default(300)] public byte? X { get; set; } }")]
@@ -68,11 +68,15 @@ public sealed class DiagnosticTests
     // Names
     [InlineData("AUL0025", "namespace A { [LayeredData] public sealed partial class C { } } namespace B { [LayeredData] public sealed partial class C { } }")]
     [InlineData("AUL0025", "[OpenHierarchy] public abstract class R { } namespace A { public sealed class D : R { } } namespace B { public sealed class D : R { } }")]
+    [InlineData("AUL0028", "[GenerateOperations] public sealed class C { } public sealed class COperations { }")]
+    [InlineData("AUL0028", "[GenerateOperations] public sealed class C { } public sealed class CEditorExtensions { }")]
+    [InlineData("AUL0028", "[Built] public sealed class C { } public sealed class CMapper { }")]
     // Handwritten classes
     [InlineData("AUL0002", "public sealed class I { } public class A { } public class M : IDataMapper<I, A> { public A Map(I x) => new(); } public class N : IDataMapper<I, string> { public string Map(I x) => \"\"; }")]
-    [InlineData("AUL0022", "public class M : IMerger<int?> { public int? Merge(int? from, int? into) => from; }")]
-    [InlineData("AUL0022", "public sealed class I { public int? X { get; set; } } public static class O { private sealed class M : IMerger<I> { public I Merge(I from, I? into) => from; } }")]
-    [InlineData("AUL0023", "public sealed class I { } public class M : IMerger<I> { public I Merge(I from, I? into) => from; } public class N : IMerger<I> { public I Merge(I from, I? into) => from; }")]
+    [InlineData("AUL0022", "public class M : IMerger<int?> { public int? Merge(int? from, int? into, OperationContext context) => from; }")]
+    [InlineData("AUL0022", "public sealed class I { public int? X { get; set; } } public static class O { private sealed class M : IMerger<I> { public I Merge(I from, I? into, OperationContext context) => from; } }")]
+    [InlineData("AUL0023", "public sealed class I { } public class M : IMerger<I> { public I Merge(I from, I? into, OperationContext context) => from; } public class N : IMerger<I> { public I Merge(I from, I? into, OperationContext context) => from; }")]
+    [InlineData("AUL0022", "public sealed class I { } public sealed class M(int x) : IMerger<I> { public int X => x; public I Merge(I from, I? into, OperationContext context) => from; }")]
     [InlineData("AUL0024", "[assembly: LayeredDataModule(\"a b\")] [LayeredData] public sealed partial class C { }")]
     public void Reports(string id, string source)
     {
@@ -106,6 +110,18 @@ public sealed class DiagnosticTests
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal(expected: "AUL0003", actual: diagnostic.Id);
         Assert.True(diagnostic.Location.IsInSource);
+    }
+
+    /// <summary>Nothing generates operations for a class that is only built in its own project.</summary>
+    [Fact]
+    public void AClassThatAnotherProjectOnlyBuildsCannotMerge()
+    {
+        var run = GeneratorRun.OfReferencing(
+            dependency: "[Built] public sealed class I { public int? A { get; set; } }",
+            source: "[LayeredData] public sealed partial class C { public I? X { get; set; } }");
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal(expected: "AUL0027", actual: diagnostic.Id);
     }
 
     /// <summary>The compiler reports such code, and the generator has to survive it.</summary>

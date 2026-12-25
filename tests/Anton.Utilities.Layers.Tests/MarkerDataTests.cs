@@ -1,14 +1,15 @@
-using Anton.Utilities.LayeredData.Tests.Sample;
-using Anton.Utilities.LayeredData.TreeEnumeration;
+using Anton.Utilities.Layers.Tests.Sample;
+using Anton.Utilities.ScopedConfigs;
+using Anton.Utilities.Trees;
 
-namespace Anton.Utilities.LayeredData.Tests.Tree;
+namespace Anton.Utilities.Layers.Tests;
 
 public sealed class MarkerDataTests
 {
     private sealed class TestMarkerDataHelper : MarkerDataHelperBase<MarkerConfig>
     {
         public override MarkerConfig GetMarkerData(IServiceProvider sp) => throw new NotSupportedException();
-        public override NodePath? GetCurrentPath(MarkerConfig marker) => null;
+        public override NodePath<MutableNode>? GetCurrentPath(MarkerConfig marker) => null;
     }
 
     [Fact]

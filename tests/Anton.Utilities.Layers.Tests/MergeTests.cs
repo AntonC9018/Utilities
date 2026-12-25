@@ -1,7 +1,8 @@
-using Anton.Utilities.LayeredData.Tests.Parts;
-using Anton.Utilities.LayeredData.Tests.Sample;
+using Anton.Utilities.Layers.Tests.Parts;
+using Anton.Utilities.Layers.Tests.Sample;
+using Anton.Utilities.ScopedConfigs;
 
-namespace Anton.Utilities.LayeredData.Tests;
+namespace Anton.Utilities.Layers.Tests;
 
 public sealed class MergeTests : IDisposable
 {
@@ -247,7 +248,7 @@ public sealed class MergeTests : IDisposable
 
     private sealed class Increment : IUpdater<RegistryConfig>
     {
-        public RegistryConfig Update(IServiceProvider services, RegistryConfig current)
+        public RegistryConfig Update(RegistryConfig current, UpdateContext context)
         {
             current.MaxDistance++;
             return current;

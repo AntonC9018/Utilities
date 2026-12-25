@@ -1,4 +1,7 @@
-namespace Anton.Utilities.LayeredData.Tests.Sample;
+using Anton.Utilities.BasicOperations;
+using Anton.Utilities.Building;
+
+namespace Anton.Utilities.Layers.Tests.Sample;
 
 /// <summary>Replaces generated parts with methods of its own.</summary>
 [LayeredData(Key = "Counting")]
@@ -17,7 +20,7 @@ public sealed partial class CountingConfig
 /// <summary>Knows its config better than the generator does.</summary>
 public sealed class CountingOperations : IMerger<CountingConfig>, IBasicOperations<CountingConfig>
 {
-    public CountingConfig Merge(CountingConfig from, CountingConfig? into)
+    public CountingConfig Merge(CountingConfig from, CountingConfig? into, OperationContext context)
     {
         into ??= new();
         into.Add(from.Count);

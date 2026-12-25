@@ -1,7 +1,8 @@
-using Anton.Utilities.LayeredData.Tests.Sample;
-using Anton.Utilities.LayeredData.Tests.Parts;
+using Anton.Utilities.Building;
+using Anton.Utilities.Layers.Tests.Parts;
+using Anton.Utilities.Layers.Tests.Sample;
 
-namespace Anton.Utilities.LayeredData.Tests;
+namespace Anton.Utilities.Layers.Tests;
 
 public sealed class BuiltTests : IDisposable
 {
@@ -54,9 +55,9 @@ public sealed class BuiltTests : IDisposable
     {
         Config.Name = null;
 
-        var exception = Assert.Throws<LayeredValueMissingException>(() => _tree.Read<BuiltRegistryConfig>());
+        var exception = Assert.Throws<RequiredValueMissingException>(() => _tree.Read<BuiltRegistryConfig>());
 
-        Assert.Equal(expected: typeof(RegistryConfig), actual: exception.ConfigType);
+        Assert.Equal(expected: typeof(RegistryConfig), actual: exception.Type);
         Assert.Equal(expected: nameof(RegistryConfig.Name), actual: exception.PropertyName);
     }
 
@@ -67,7 +68,7 @@ public sealed class BuiltTests : IDisposable
         Config.Threshold = new Percent(101);
         Config.Delay = TimeSpan.FromSeconds(-1);
 
-        var exception = Assert.Throws<LayeredDataValidationException>(() => _tree.Read<BuiltRegistryConfig>());
+        var exception = Assert.Throws<InvalidValuesException>(() => _tree.Read<BuiltRegistryConfig>());
 
         Assert.Equal(expected: 3, actual: exception.Failures.Length);
         Assert.Equal(expected: "The delay is negative.", actual: exception.Failures[^1]);

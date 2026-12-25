@@ -1,9 +1,11 @@
 using System.Text.Json;
-using Anton.Utilities.LayeredData.Tests.Parts;
-using Anton.Utilities.LayeredData.Tests.Sample;
+using Anton.Utilities.BasicOperations;
+using Anton.Utilities.Layers.Json;
+using Anton.Utilities.Layers.Tests.Parts;
+using Anton.Utilities.Layers.Tests.Sample;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Anton.Utilities.LayeredData.Tests;
+namespace Anton.Utilities.Layers.Tests;
 
 public sealed class SerializationTests
 {
@@ -104,6 +106,29 @@ public sealed class SerializationTests
         string json = await tree.Write();
 
         Assert.Contains(expectedSubstring: "\"Delay\":2", actualString: json);
+    }
+
+    [Fact]
+    public async Task ValuesAreSavedWithoutAContainer()
+    {
+        var serializer = new LayerSerializer([TestsLayeredData.Json, PartsLayeredData.Json]);
+        var source = new LayerStack();
+        var savedLayer = source.Add(new("File"));
+        var savedConfig = savedLayer.Builder<RegistryConfig>();
+        Fill(savedConfig.Value());
+        using var file = new MemoryStream();
+        await serializer.SerializeValues(layers: source, output: file);
+
+        file.Position = 0;
+        var target = new LayerStack();
+        await serializer.DeserializeValues(
+            input: file,
+            findLayer: (layer, _) => target.Add(layer!.Value));
+
+        var actual = target.ConstructValue<RegistryConfig>();
+        Assert.Equal(expected: "File", actual: target[0].Layer.Value);
+        Assert.Equal(expected: 4, actual: actual!.MaxDistance);
+        Assert.IsType<ValueCredentialsSource>(actual.Credentials);
     }
 
     private static void Fill(RegistryConfig config)

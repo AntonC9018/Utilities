@@ -10,9 +10,14 @@
     <Project Path="src/Anton.Utilities.RichText.Html.Moodle/Anton.Utilities.RichText.Html.Moodle.csproj" />
     <Project Path="src/Anton.Utilities.RichText.Markdown/Anton.Utilities.RichText.Markdown.csproj" />
     <Project Path="src/Anton.Utilities.RichText.Docx/Anton.Utilities.RichText.Docx.csproj" />
-    <Project Path="src/Anton.Utilities.LayeredData/Anton.Utilities.LayeredData.csproj" />
-    <Project Path="src/Anton.Utilities.LayeredData.Generators/SourceGenerator/LayeredData.SourceGenerator.csproj" />
-    <Project Path="src/Anton.Utilities.LayeredData.Generators/Shared/LayeredData.Shared.csproj" />
+    <Project Path="src/Anton.Utilities.Trees/Anton.Utilities.Trees.csproj" />
+    <Project Path="src/Anton.Utilities.BasicOperations/Anton.Utilities.BasicOperations.csproj" />
+    <Project Path="src/Anton.Utilities.Building/Anton.Utilities.Building.csproj" />
+    <Project Path="src/Anton.Utilities.Layers/Anton.Utilities.Layers.csproj" />
+    <Project Path="src/Anton.Utilities.Layers.Json/Anton.Utilities.Layers.Json.csproj" />
+    <Project Path="src/Anton.Utilities.ScopedConfigs/Anton.Utilities.ScopedConfigs.csproj" />
+    <Project Path="src/Anton.Utilities.Generators/SourceGenerator/Generators.SourceGenerator.csproj" />
+    <Project Path="src/Anton.Utilities.Generators/Shared/Generators.Shared.csproj" />
     <Project Path="src/Anton.Utilities.Wrappers/SourceGenerator/Wrappers.SourceGenerator.csproj" />
     <Project Path="src/Anton.Utilities.Wrappers/Shared/Wrappers.Shared.csproj" />
   </Folder>
@@ -23,9 +28,12 @@
     <Project Path="tests/Anton.Utilities.DependencyInjection.ScopePlans.Tests/Anton.Utilities.DependencyInjection.ScopePlans.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.DependencyInjection.CommandDotNet.Tests/Anton.Utilities.DependencyInjection.CommandDotNet.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.RichText.Tests/Anton.Utilities.RichText.Tests.csproj" />
-    <Project Path="src/Anton.Utilities.LayeredData.Generators/Tests/LayeredData.SourceGenerator.Tests.csproj" />
-    <Project Path="tests/Anton.Utilities.LayeredData.Tests/Anton.Utilities.LayeredData.Tests.csproj" />
-    <Project Path="tests/Anton.Utilities.LayeredData.Tests.Parts/Anton.Utilities.LayeredData.Tests.Parts.csproj" />
+    <Project Path="src/Anton.Utilities.Generators/Tests/Generators.SourceGenerator.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.Trees.Tests/Anton.Utilities.Trees.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.BasicOperations.Tests/Anton.Utilities.BasicOperations.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.Building.Tests/Anton.Utilities.Building.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.Layers.Tests/Anton.Utilities.Layers.Tests.csproj" />
+    <Project Path="tests/Anton.Utilities.Layers.Tests.Parts/Anton.Utilities.Layers.Tests.Parts.csproj" />
     <Project Path="src/Anton.Utilities.Wrappers/Tests/Wrappers.SourceGenerator.Tests.csproj" />
     <Project Path="tests/Anton.Utilities.Wrappers.Usage.Tests/Anton.Utilities.Wrappers.Usage.Tests.csproj" />
   </Folder>

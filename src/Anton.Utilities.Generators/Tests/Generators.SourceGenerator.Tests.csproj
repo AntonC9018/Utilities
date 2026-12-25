@@ -6,7 +6,9 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The sources under test use its attributes. -->
-    <ProjectReference Include="../../Anton.Utilities.LayeredData/Anton.Utilities.LayeredData.csproj" />
+    <ProjectReference Include="../../Anton.Utilities.Building/Anton.Utilities.Building.csproj" />
+    <ProjectReference Include="../../Anton.Utilities.Layers.Json/Anton.Utilities.Layers.Json.csproj" />
+    <ProjectReference Include="../../Anton.Utilities.ScopedConfigs/Anton.Utilities.ScopedConfigs.csproj" />
     <ProjectReference Include="../../Anton.Utilities.Wrappers/Shared/Wrappers.Shared.csproj" />
     <PackageReference Include="Anton.SourceGeneration" Version="$(AntonSourceGenerationVersion)" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.10.0" />

@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
+using Anton.Utilities.BasicOperations;
 
-namespace Anton.Utilities.LayeredData.Tests.Parts;
+namespace Anton.Utilities.Layers.Tests.Parts;
 
 /// <summary>Where a config takes its login from. Replaced whole.</summary>
 [OpenHierarchy]
@@ -28,7 +29,7 @@ public sealed class FileTaskSource : ITaskSource
 }
 
 /// <summary>A part that configs of other projects use.</summary>
-[LayeredPart]
+[GenerateOperations]
 public sealed class Limits
 {
     public int? MaxRows { get; set; }
@@ -55,9 +56,9 @@ public sealed class Route
     public List<string> Stops { get; init; } = [];
 }
 
-public sealed class RouteOperations : IMerger<Route>, IBasicOperations<Route>
+public sealed class RouteMerger : IMerger<Route>, IBasicOperations<Route>
 {
-    public Route Merge(Route from, Route? into)
+    public Route Merge(Route from, Route? into, OperationContext context)
     {
         into ??= new();
         into.Stops.AddRange(from.Stops);

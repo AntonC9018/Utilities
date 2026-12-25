@@ -2,11 +2,14 @@ using System.Collections.Immutable;
 using System.Drawing;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Anton.Utilities.LayeredData.Tests.Parts;
-using Anton.Utilities.LayeredData.Tests.Sample;
+using Anton.Utilities.BasicOperations;
+using Anton.Utilities.Layers.Json;
+using Anton.Utilities.Layers.Tests.Parts;
+using Anton.Utilities.Layers.Tests.Sample;
+using Anton.Utilities.ScopedConfigs;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Anton.Utilities.LayeredData.Tests;
+namespace Anton.Utilities.Layers.Tests;
 
 public sealed class UnusualValueTests : IDisposable
 {
@@ -54,7 +57,7 @@ public sealed class UnusualValueTests : IDisposable
         var shared = _tree.Root.Builder<SharedConfig>().Value();
         shared.Frame = new RoundedFrame();
 
-        var exception = Assert.Throws<DerivedLayeredValueException>(() => _tree.Read<SharedConfig>());
+        var exception = Assert.Throws<DerivedValueException>(() => _tree.Read<SharedConfig>());
 
         Assert.Equal(expected: typeof(Frame), actual: exception.DeclaredType);
         Assert.Equal(expected: typeof(RoundedFrame), actual: exception.ActualType);

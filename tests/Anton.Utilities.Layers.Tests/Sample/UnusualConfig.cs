@@ -1,8 +1,9 @@
 using System.Collections.Immutable;
 using System.Drawing;
-using Anton.Utilities.LayeredData.Tests.Parts;
+using Anton.Utilities.Building;
+using Anton.Utilities.Layers.Tests.Parts;
 
-namespace Anton.Utilities.LayeredData.Tests.Sample;
+namespace Anton.Utilities.Layers.Tests.Sample;
 
 /// <summary>Has the properties that are easy to merge, copy or save wrongly.</summary>
 [LayeredData]

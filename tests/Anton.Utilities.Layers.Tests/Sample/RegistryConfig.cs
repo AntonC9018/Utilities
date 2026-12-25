@@ -1,8 +1,11 @@
 using System.ComponentModel.DataAnnotations;
-using Anton.Utilities.LayeredData.Tests.Parts;
+using Anton.Utilities.BasicOperations;
+using Anton.Utilities.Building;
+using Anton.Utilities.Layers.Tests.Parts;
 using Anton.Utilities.Wrappers;
+using KeyAttribute = Anton.Utilities.BasicOperations.KeyAttribute;
 
-namespace Anton.Utilities.LayeredData.Tests.Sample;
+namespace Anton.Utilities.Layers.Tests.Sample;
 
 public enum LessonType
 {

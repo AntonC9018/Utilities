@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace Anton.Utilities.LayeredData.Generators.Tests;
+namespace Anton.Utilities.Generators.Tests;
 
 /// <summary>What came out of running the generators over one source file.</summary>
 internal sealed record GeneratorRun(
@@ -16,9 +16,11 @@ internal sealed record GeneratorRun(
         using System.ComponentModel.DataAnnotations;
         using System.Linq;
         using System.Text.Json.Serialization;
-        using Anton.Utilities.LayeredData;
+        using Anton.Utilities.BasicOperations;
+        using Anton.Utilities.Building;
+        using Anton.Utilities.Layers;
         using Anton.Utilities.Wrappers;
-        using KeyAttribute = Anton.Utilities.LayeredData.KeyAttribute;
+        using KeyAttribute = Anton.Utilities.BasicOperations.KeyAttribute;
 
         """;
 
@@ -31,6 +33,36 @@ internal sealed record GeneratorRun(
     {
         var compilation = Compile(source: source, assemblyName: assemblyName);
         return Of(compilation);
+    }
+
+    /// <summary>Runs over a project that references only these packages. The source has no usings.</summary>
+    public static GeneratorRun OfPackages(string source, IReadOnlyCollection<string> packages)
+    {
+        var references = References
+            .Where(x => !IsOtherPackage(reference: x, packages: packages))
+            .ToArray();
+        var tree = CSharpSyntaxTree.ParseText(text: source, options: ParseOptions);
+        var compilation = Compile("")
+            .RemoveAllSyntaxTrees()
+            .AddSyntaxTrees(tree)
+            .WithReferences(references);
+        return Of(compilation);
+    }
+
+    private static bool IsOtherPackage(MetadataReference reference, IEnumerable<string> packages)
+    {
+        string name = Path.GetFileNameWithoutExtension(reference.Display!);
+        if (!name.StartsWith(value: "Anton.Utilities.", comparisonType: StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        bool isListed = packages.Any(x => name == $"Anton.Utilities.{x}");
+        if (isListed)
+        {
+            return false;
+        }
+        return true;
     }
 
     /// <summary>Runs over a project that references another one, which has generated code too.</summary>
@@ -90,7 +122,7 @@ internal sealed record GeneratorRun(
             disabledOutputs: IncrementalGeneratorOutputKind.None,
             trackIncrementalGeneratorSteps: true);
         return CSharpGeneratorDriver.Create(
-            generators: [new LayeredDataGenerator().AsSourceGenerator()],
+            generators: [new UtilitiesGenerator().AsSourceGenerator()],
             parseOptions: ParseOptions,
             driverOptions: driverOptions);
     }
