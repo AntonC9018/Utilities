@@ -1,0 +1,22 @@
+<Project>
+  <!--
+    Import it in a library whose package has to bring the generator along.
+    The generator becomes a dependency of the package, but the library itself doesn't use it.
+  -->
+  <ItemGroup>
+    <ProjectReference
+      Include="$(MSBuildThisFileDirectory)SourceGenerator/Generators.SourceGenerator.csproj"
+      IncludeAssets="analyzers"
+      PrivateAssets="none"
+      IsGeneratorDependency="true" />
+  </ItemGroup>
+
+  <!-- NuGet leaves out the dependency when it sees this during a restore, so only the build does. -->
+  <Target Name="DoNotCompileWithTheGenerator" BeforeTargets="AssignProjectConfiguration">
+    <ItemGroup>
+      <ProjectReference Update="@(ProjectReference)" Condition="'%(ProjectReference.IsGeneratorDependency)' == 'true'">
+        <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      </ProjectReference>
+    </ItemGroup>
+  </Target>
+</Project>
