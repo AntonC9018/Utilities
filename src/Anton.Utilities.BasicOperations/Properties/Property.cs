@@ -48,6 +48,7 @@ public abstract class Property<TOwner, TValue> : Property<TOwner> where TOwner :
     private readonly Action<TOwner, TValue?> _set;
     private readonly Func<TValue?>? _unset;
     private readonly Func<TValue, TValue>? _copy;
+    private readonly Func<TOwner, bool>? _hasParent;
 
     private protected Property(PropertyParts<TOwner, TValue> parts) : base(parts.Path)
     {
@@ -55,6 +56,7 @@ public abstract class Property<TOwner, TValue> : Property<TOwner> where TOwner :
         _set = parts.Set;
         _unset = parts.Unset;
         _copy = parts.Copy;
+        _hasParent = parts.HasParent;
     }
 
     public sealed override Type ValueType => typeof(TValue);
@@ -93,14 +95,25 @@ public abstract class Property<TOwner, TValue> : Property<TOwner> where TOwner :
         }
 
         var old = _get(owner);
-        var unset = _unset();
         context.In(Path).NoteReset(old);
 
-        // Setting it could create objects that nothing needs.
-        if (old is not null || unset is not null)
+        // Setting it would create the missing object, and nothing in that is set anyway.
+        if (HasParent(owner))
         {
-            _set(arg1: owner, arg2: unset);
+            _set(arg1: owner, arg2: _unset());
         }
+    }
+
+    /// <summary>Whether the object with the property itself is there.</summary>
+    private bool HasParent(TOwner owner)
+    {
+        if (_hasParent is null)
+        {
+            return true;
+        }
+
+        bool ret = _hasParent(owner);
+        return ret;
     }
 
     public override TResult Accept<TResult>(IPropertyVisitor<TOwner, TResult> visitor) => visitor.Visit(this);
@@ -120,6 +133,7 @@ public abstract class Property<TOwner, TValue> : Property<TOwner> where TOwner :
             Set = (root, value) => _set(arg1: outer.GetOrCreate(root), arg2: value),
             Unset = _unset,
             Copy = _copy,
+            HasParent = root => outer.Get(root) is { } owner && HasParent(owner),
         };
     }
 }
@@ -167,4 +181,10 @@ internal readonly struct PropertyParts<TOwner, TValue> where TOwner : class
     public required Action<TOwner, TValue?> Set { get; init; }
     public required Func<TValue?>? Unset { get; init; }
     public required Func<TValue, TValue>? Copy { get; init; }
+
+    /// <summary>
+    /// Whether the objects on the way to the property are there. Null when it is a property of the
+    /// owner itself.
+    /// </summary>
+    public Func<TOwner, bool>? HasParent { get; init; }
 }
