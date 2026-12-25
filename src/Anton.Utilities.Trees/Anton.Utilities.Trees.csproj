@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.Trees</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>Depth-first walks over any tree of nodes, with the path and the parent of each node and control over where to go next.</Description>
+    <PackageTags>utilities;tree;traversal;depth-first</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what needs an explanation is documented. -->
+    <NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="../Anton.Utilities/Anton.Utilities.csproj" />
+  </ItemGroup>
+</Project>
