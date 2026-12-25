@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.Layers.Json</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>Saves layered configs as JSON and reads them back, with generated serialization code.</Description>
+    <PackageTags>utilities;configuration;settings;layers;json</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what needs an explanation is documented. -->
+    <NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(MicrosoftExtensionsDependencyInjectionVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="$(MicrosoftExtensionsDependencyInjectionVersion)" />
+    <!-- Brings the generator along. -->
+    <ProjectReference Include="../Anton.Utilities.Layers/Anton.Utilities.Layers.csproj" PrivateAssets="none" />
+  </ItemGroup>
+</Project>
