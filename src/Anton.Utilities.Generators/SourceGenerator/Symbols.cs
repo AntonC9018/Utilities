@@ -330,9 +330,16 @@ internal static class Symbols
     public static ISymbol? InstanceMember(this INamedTypeSymbol type, Compilation compilation)
     {
         return type
+            .InstanceMembers()
+            .FirstOrDefault(compilation.IsAccessible);
+    }
+
+    private static IEnumerable<ISymbol> InstanceMembers(this INamedTypeSymbol type)
+    {
+        return type
             .GetMembers("Instance")
-            .Where(x => x.IsStatic && compilation.IsAccessible(x))
-            .FirstOrDefault(x => x switch
+            .Where(x => x.IsStatic)
+            .Where(x => x switch
             {
                 IPropertySymbol property => property.Type.Is(type),
                 IFieldSymbol field => field.Type.Is(type),
@@ -350,6 +357,17 @@ internal static class Symbols
 
         bool canCreate = type.InstanceConstructors.Any(x => x.Parameters.IsEmpty && compilation.IsAccessible(x));
         return canCreate;
+    }
+
+    /// <summary>The same for the generated code of any project.</summary>
+    public static bool HasPublicInstance(this INamedTypeSymbol type)
+    {
+        bool isPublic = type
+            .InstanceConstructors
+            .Where(x => x.Parameters.IsEmpty)
+            .Concat(type.InstanceMembers())
+            .Any(x => x.DeclaredAccessibility == Accessibility.Public);
+        return isPublic;
     }
 
     /// <summary>Whether the last parameter takes the context that notes changes.</summary>

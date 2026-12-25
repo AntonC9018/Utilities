@@ -52,7 +52,7 @@ internal static class GeneratedClassesEmitter
             .Select(x => Mapper(
                 source: x.Service.TypeArguments[0].RuntimeName(),
                 built: x.Service.TypeArguments[1].RuntimeName(),
-                mapper: x.Implementation.RuntimeName()));
+                mapper: context.SharedMappers.ClassFor(x)));
         return generated.Concat(handwritten);
     }
 

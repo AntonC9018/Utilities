@@ -27,6 +27,7 @@ internal sealed class EmissionContext(ModuleModel module)
     public Naming FileNames { get; } = new();
     public ClassNames ClassNames { get; } = new(module);
     public HandwrittenInstances Handwritten { get; } = new(module);
+    public SharedMappers SharedMappers { get; } = new(module);
 
     public ObjectWriter Objects { get; } = new(
         compilation: module.Compilation,

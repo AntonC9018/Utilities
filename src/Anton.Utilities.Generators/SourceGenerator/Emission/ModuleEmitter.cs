@@ -25,6 +25,8 @@ internal sealed class ModuleEmitter(ModuleModel module)
             EmitLayers();
         }
 
+        Add(name: "SharedMappers", text: _context.SharedMappers.Emit(_context));
+
         // Every file before can need something from these.
         Add(name: "Handwritten", text: _context.Handwritten.Emit(_context));
         Add(name: "Accessors", text: _context.Objects.Emit());
