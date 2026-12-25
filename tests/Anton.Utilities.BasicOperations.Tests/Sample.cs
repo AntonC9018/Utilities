@@ -12,6 +12,7 @@ public sealed class Course
     public List<ITask>? Tasks { get; set; }
     public int[]? Rooms { get; set; }
     public List<Meeting>? Meetings { get; set; }
+    public Meeting? Exam { get; set; }
 }
 
 public sealed class Place

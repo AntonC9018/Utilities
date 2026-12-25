@@ -100,6 +100,7 @@ public sealed class PropertyTests
                 "list of ITask",
                 "Int32[]",
                 "list of Meeting",
+                "Meeting",
             ],
             actual: kinds);
     }
@@ -124,6 +125,30 @@ public sealed class PropertyTests
         Assert.NotEqual(expected: first, actual: other);
         Assert.True(first.StartsWith(lessons));
         Assert.False(lessons.StartsWith(first));
+    }
+
+    [Fact]
+    public void WhatIsNeverNullCannotBeSetToNull()
+    {
+        var course = new Course();
+
+        Assert.Throws<PropertyNotNullableException>(() => CourseProperties.Tags.Set(owner: course, value: null));
+        Assert.Throws<PropertyNotNullableException>(() => CourseProperties.Place.Set(owner: course, value: null));
+        CourseProperties.Tasks.Set(owner: course, value: null);
+        CourseProperties.Backup.Set(owner: course, value: null);
+    }
+
+    [Fact]
+    public void RemovingLooksAtEveryItem()
+    {
+        var course = new Course
+        {
+            Tags = ["a", "b", "a"],
+        };
+
+        Assert.True(CourseProperties.Tags.Remove(owner: course, item: "a"));
+        Assert.False(CourseProperties.Tags.Remove(owner: course, item: "a"));
+        Assert.Equal(expected: ["b"], actual: course.Tags);
     }
 
     [Fact]

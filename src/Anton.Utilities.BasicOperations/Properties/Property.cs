@@ -69,11 +69,19 @@ public abstract class Property<TOwner, TValue> : Property<TOwner> where TOwner :
     /// Sets the property to a copy of the value, or to the value itself when it can't change.
     /// Creates the objects that are missing on the way to the property.
     /// </summary>
+    /// <exception cref="PropertyNotNullableException">
+    /// The value is null, and the property is never null, even when nothing has set it.
+    /// </exception>
     public void Set(
         TOwner owner,
         TValue? value,
         OperationContext context = default)
     {
+        if (value is null && IsNeverNull())
+        {
+            throw new PropertyNotNullableException(ToString());
+        }
+
         var stored = value;
         if (value is not null && _copy is not null)
         {
@@ -103,6 +111,8 @@ public abstract class Property<TOwner, TValue> : Property<TOwner> where TOwner :
             _set(arg1: owner, arg2: _unset());
         }
     }
+
+    private bool IsNeverNull() => _unset is not null && _unset() is not null;
 
     /// <summary>Whether the object with the property itself is there.</summary>
     private bool HasParent(TOwner owner)

@@ -62,8 +62,9 @@ layers.ConstructValue<ExamConfig>(notes: origins);
 LayerData? layer = origins.Of(ExamConfigProperties.Name);
 ```
 
-`LayerHistory` lists every change, with its layer, its updater and what happened. Neither keeps the
-values. To keep more, such as the old and the new value, implement `ILayerNotes`.
+`LayerHistory` lists every change, with its layer, its updater and what happened. Neither keeps
+values, except in the paths of list items: those have the key of the item, or the item itself when
+the list has no keys. To keep more, such as the old and the new value, implement `ILayerNotes`.
 
 `AddUpdate` with a delegate gives you the config itself, and the notes can then only say that the
 update ran. `Edit` notes each change.

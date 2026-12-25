@@ -189,7 +189,12 @@ internal sealed class OperationsEmitter(EmissionContext context)
         }
 
         WriteTypeCheck(writer: writer, model: model);
-        writer.WriteLine("into ??= Empty();");
+        writer.WriteLine("if (into is null)");
+        using (writer.WriteBlock())
+        {
+            writer.WriteLine("into = Empty();");
+            writer.WriteLine("context.NoteCreated(into);");
+        }
         for (int i = 0; i < model.Properties.Length; i++)
         {
             WritePropertyMerge(
@@ -366,13 +371,10 @@ internal sealed class OperationsEmitter(EmissionContext context)
             stored = variable;
         }
 
-        // Items are only merged when their keys are the same already.
-        if (!property.Symbol.HasAttribute(RuntimeNames.Key))
-        {
-            string type = property.Symbol.Type.FullName();
-            string inside = Inside(model: model, property: property);
-            writer.WriteLine($"{inside}.NoteSet<{type}>(into.{property.Name}, {stored});");
-        }
+        string type = property.Symbol.Type.FullName();
+        string note = property.Symbol.HasAttribute(RuntimeNames.Key) ? "NoteKey" : "NoteSet";
+        string inside = Inside(model: model, property: property);
+        writer.WriteLine($"{inside}.{note}<{type}>(into.{property.Name}, {stored});");
 
         string assignment = context.Objects.Assign(
             target: "into",

@@ -25,8 +25,45 @@ public abstract class ListOperations<T> : IMerger<List<T>>, IBasicOperations<Lis
         T item,
         OperationContext context);
 
+    /// <summary>Removes every item that is equal to this one. Returns whether there was one.</summary>
+    public bool Remove(
+        List<T> list,
+        T item,
+        OperationContext context)
+    {
+        bool ret = false;
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            var current = list[i];
+            if (Comparer.Equals(x: current, y: item))
+            {
+                list.RemoveAt(i);
+                context.NoteRemoved(item: current, comparer: Comparer);
+                ret = true;
+            }
+        }
+        return ret;
+    }
+
     /// <summary>Returns how many items were removed.</summary>
     public int RemoveAll(
+        List<T> list,
+        Predicate<T> match,
+        OperationContext context)
+    {
+        if (context.Notes is null)
+        {
+            return list.RemoveAll(match);
+        }
+
+        return RemoveAndNote(
+            list: list,
+            match: match,
+            context: context);
+    }
+
+    // Apart from the above, because the delegate is only needed for the notes.
+    private int RemoveAndNote(
         List<T> list,
         Predicate<T> match,
         OperationContext context)

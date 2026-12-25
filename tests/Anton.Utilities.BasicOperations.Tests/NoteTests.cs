@@ -40,6 +40,36 @@ public sealed class NoteTests
     }
 
     [Fact]
+    public void ANewObjectAndItsKeyAreNoted()
+    {
+        var into = new Course();
+        var from = new Course
+        {
+            Exam = new()
+            {
+                Topic = "graphs",
+            },
+        };
+
+        CourseOperations.Instance.Merge(
+            from: from,
+            into: into,
+            context: _notes.Context);
+        CourseOperations.Instance.Merge(
+            from: from,
+            into: into,
+            context: _notes.Context);
+
+        Assert.Equal(
+            expected:
+            [
+                $"Exam: nothing to {typeof(Meeting)}",
+                "Exam.Topic: nothing to graphs",
+            ],
+            actual: _notes.Lines);
+    }
+
+    [Fact]
     public void AnEditorChangesTheObjectAndNotesIt()
     {
         var course = new Course

@@ -43,8 +43,9 @@ property of a list item or a nested class. Setting a `List<T>?` to `[]` clears t
 ## How values merge
 
 - Plain values and collections of plain values are replaced whole.
-- Nested classes merge property by property. Classes from another project are replaced whole, unless
-  that project marks them with `[GenerateOperations]`.
+- Nested classes merge property by property. Those from another project do when that project marks
+  them with `[GenerateOperations]`, and are replaced whole when nothing in them can change.
+  Otherwise they are a compile error, because the objects would share them.
 - Items of a list are matched by `[Key]`, on one or more properties or on a method that returns the
   key, and matching items merge. Items whose keys are null match each other.
 - `[Immutable]` on a property or a class replaces it whole. The objects then share the value.

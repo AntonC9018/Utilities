@@ -34,6 +34,12 @@ public sealed class PropertyNotResettableException(string path)
     public string Path { get; } = path;
 }
 
+public sealed class PropertyNotNullableException(string path)
+    : InvalidOperationException($"'{path}' can't be null. Reset it to leave it unset.")
+{
+    public string Path { get; } = path;
+}
+
 public sealed class EmptyValueMissingException(Type type)
     : InvalidOperationException($"The empty value of `{type.Name}` is supposed to be an actual object, not null.")
 {

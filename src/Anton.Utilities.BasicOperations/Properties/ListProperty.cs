@@ -58,12 +58,16 @@ public sealed class ListProperty<TOwner, TItem> : Property<TOwner, List<TItem>> 
         TItem item,
         OperationContext context = default)
     {
-        var comparer = Operations.Comparer;
-        int count = RemoveAll(
-            owner: owner,
-            match: x => comparer.Equals(x: x, y: item),
-            context: context);
-        return count > 0;
+        if (Get(owner) is not { } list)
+        {
+            return false;
+        }
+
+        bool isRemoved = Operations.Remove(
+            list: list,
+            item: item,
+            context: context.In(Path));
+        return isRemoved;
     }
 
     /// <returns>How many items were removed.</returns>

@@ -36,6 +36,31 @@ public readonly struct OperationContext(INotes? notes, PropertyPath? path = null
             value: value);
     }
 
+    /// <summary>
+    /// Notes a key when it changes. The items of a list have the same key already when they merge.
+    /// </summary>
+    public void NoteKey<T>(T? old, T? value)
+    {
+        if (Notes is null || EqualityComparer<T>.Default.Equals(x: old, y: value))
+        {
+            return;
+        }
+        NoteSet(old: old, value: value);
+    }
+
+    /// <summary>
+    /// Notes an object that wasn't there, before its values are set. The object that everything
+    /// merges into always gets created, so that says nothing.
+    /// </summary>
+    public void NoteCreated<T>(T value) where T : class
+    {
+        bool isInside = Path.Parent is not null;
+        if (isInside)
+        {
+            NoteSet(old: null, value: value);
+        }
+    }
+
     public void NoteReset<T>(T? old) => Notes?.Reset(path: Path, old: old);
 
     /// <summary>The context has to be the one of the list.</summary>
