@@ -23,7 +23,7 @@ Reusable C# helper libraries targeting `net10.0` and Roslyn source generators.
   `Anton.Utilities.DependencyInjection.ScopePlans`, `CommandDotNet` and
   `Microsoft.Extensions.DependencyInjection`.
 - **[`Anton.Utilities.Trees`][trees]** *(prerelease)* — Depth-first walks over any tree, with the
-  path to each node. Depends only on `Anton.Utilities`.
+  path to each node. No dependencies.
 - **[`Anton.Utilities.BasicOperations`][basic-operations]** *(prerelease)* — Generated merging,
   copying and resetting of objects and lists, typed properties, and notes of every change. Depends
   only on `Anton.Utilities` and `Anton.Utilities.Generators`.

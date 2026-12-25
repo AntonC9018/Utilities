@@ -21,8 +21,8 @@ layer a value came from.
 | `BasicOperations` | merge, copy, reset, properties, notes | |
 | `Building` | final values from incomplete ones | |
 | `Layers` | combine named layers, in a list or a tree | `BasicOperations`, `Trees` |
-| `Layers.Json` | save layers and read them back, with or without DI | `Layers`, `Microsoft.Extensions.Options` |
-| `ScopedConfigs` | read configs in a DI scope | `Layers`, `Microsoft.Extensions.DependencyInjection` |
+| `Layers.Json` | save layers and read them back, with or without DI | `Layers`, and `.Options` and `.DependencyInjection.Abstractions` of `Microsoft.Extensions` |
+| `ScopedConfigs` | read configs in a DI scope | `Layers`, `Microsoft.Extensions.DependencyInjection.Abstractions` |
 | `Generators` | the one source generator | |
 
 - **One generator for all of them.** The parts write into the same classes, so several generators
