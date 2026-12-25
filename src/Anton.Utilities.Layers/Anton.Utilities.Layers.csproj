@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.Layers</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>Configs made of named layers that apply on top of each other, in a list or a tree, with notes of what each layer changed.</Description>
+    <PackageTags>utilities;configuration;settings;layers;source-generator</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what needs an explanation is documented. -->
+    <NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <!-- Brings the generator along. -->
+    <ProjectReference Include="../Anton.Utilities.BasicOperations/Anton.Utilities.BasicOperations.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../Anton.Utilities.Trees/Anton.Utilities.Trees.csproj" />
+  </ItemGroup>
+</Project>
