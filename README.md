@@ -22,10 +22,25 @@ Reusable C# helper libraries targeting `net10.0` and Roslyn source generators.
   parameters from the container, in one scope per run. Depends only on
   `Anton.Utilities.DependencyInjection.ScopePlans`, `CommandDotNet` and
   `Microsoft.Extensions.DependencyInjection`.
-- **[`Anton.Utilities.LayeredData`][layered-data]** *(prerelease)* —
-  Configs made of layers that override each other, with source generators for the code that merges,
-  checks, serializes and registers them. Depends only on `Anton.Utilities`,
+- **[`Anton.Utilities.Trees`][trees]** *(prerelease)* — Depth-first walks over any tree, with the
+  path to each node. Depends only on `Anton.Utilities`.
+- **[`Anton.Utilities.BasicOperations`][basic-operations]** *(prerelease)* — Generated merging,
+  copying and resetting of objects and lists, typed properties, and notes of every change. Depends
+  only on `Anton.Utilities` and `Anton.Utilities.Generators`.
+- **[`Anton.Utilities.Building`][building]** *(prerelease)* — Turns objects whose values can be
+  missing into generated classes with only final, checked values. Depends only on
+  `Anton.Utilities.Generators`.
+- **[`Anton.Utilities.Layers`][layers]** *(prerelease)* — Configs made of layers that override each
+  other, in a list or a tree, which can say where a value came from. Depends only on
+  `Anton.Utilities.BasicOperations` and `Anton.Utilities.Trees`.
+- **[`Anton.Utilities.Layers.Json`][layers-json]** *(prerelease)* — Saves layers as JSON and reads
+  them back, without reflection. Depends only on `Anton.Utilities.Layers`,
   `Microsoft.Extensions.DependencyInjection.Abstractions` and `Microsoft.Extensions.Options`.
+- **[`Anton.Utilities.ScopedConfigs`][scoped-configs]** *(prerelease)* — Gives services the layered
+  config for whatever their scope is about. Depends only on `Anton.Utilities.Layers` and
+  `Microsoft.Extensions.DependencyInjection.Abstractions`.
+- **[`Anton.Utilities.Generators`][generators]** *(prerelease)* — The source generator that the
+  packages above bring along. Nobody installs it directly.
 - **`Anton.Utilities.RichText`** — Rich text AST nodes, `RichTextBuilder`,
   `RichTextInterpolatedStringHandler`, `RichTextFactory`, `RichTextVisitationMap`, and
   `SiblingTracking`. Depends only on `Anton.Utilities`.
@@ -53,5 +68,11 @@ MIT — see [LICENSE](https://github.com/AntonC9018/Utilities/blob/main/LICENSE)
 
 [di-helpers]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.Helpers/README.md
 [di-scopeplans]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.ScopePlans/README.md
-[layered-data]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.LayeredData/README.md
+[trees]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.Trees/README.md
+[basic-operations]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.BasicOperations/README.md
+[building]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.Building/README.md
+[layers]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.Layers/README.md
+[layers-json]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.Layers.Json/README.md
+[scoped-configs]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.ScopedConfigs/README.md
+[generators]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.Generators/README.md
 [di-commanddotnet]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.DependencyInjection.CommandDotNet/README.md
