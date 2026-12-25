@@ -20,8 +20,9 @@ Pass the module of every project that has configs. With a container, the generat
 `services.AddExamsLayeredData()` registers a `LayerSerializer` that knows them.
 
 - Each config is saved under its class name or `[LayeredData(Key = "...")]`. Values that aren't set
-  are left out, and private setters of your own classes are saved as well. The usual
-  `System.Text.Json` attributes work.
+  are left out, and private setters of your own classes are saved as well. The
+  `System.Text.Json` attributes for names, order, converters, constructors, and ignored, included
+  and required members work. Others are reported as `AUL0020`.
 - Only values are saved. Updates are code, so they aren't.
 - Two diagnostics tell you before a file does. `AUL0026` marks a class that would be saved but
   couldn't be read back whole, and `AUL0025` two things that would be saved under the same name.

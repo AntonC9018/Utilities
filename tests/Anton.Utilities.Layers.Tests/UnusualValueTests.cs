@@ -156,6 +156,37 @@ public sealed class UnusualValueTests : IDisposable
         Assert.Equal(expected: typeof(Color), actual: cause.Type);
     }
 
+    [Fact]
+    public async Task AModifierOfTheApplicationChangesAFormOnce()
+    {
+        using var tree = new TestTree(services =>
+        {
+            services.PostConfigure<JsonSerializerOptions>(LayerSerializer.OptionsName, options =>
+            {
+                options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
+                options.TypeInfoResolver = options.TypeInfoResolver!.WithAddedModifier(AddKind);
+            });
+        });
+        ConfigOf(tree).Background = Color.Red;
+
+        string json = await tree.Write();
+
+        Assert.Contains(expectedSubstring: "\"Kind\":\"color\"", actualString: json);
+        return;
+
+        static void AddKind(JsonTypeInfo info)
+        {
+            if (info.Type != typeof(Color))
+            {
+                return;
+            }
+
+            var kind = info.CreateJsonPropertyInfo(propertyType: typeof(string), name: "Kind");
+            kind.Get = static _ => "color";
+            info.Properties.Add(kind);
+        }
+    }
+
     [Theory]
     [InlineData(JsonIgnoreCondition.Never)]
     [InlineData(JsonIgnoreCondition.WhenWritingNull)]

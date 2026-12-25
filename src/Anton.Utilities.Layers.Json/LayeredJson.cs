@@ -30,7 +30,8 @@ public static class LayeredJson
     /// unset still work.
     /// </summary>
     /// <returns>
-    /// Null while this method already looks for the same type, because the application may have
+    /// Null when another resolver of the options has a form, so that the serializer goes on to it.
+    /// Also null while this method already looks for the same type, because the application may have
     /// wrapped the generated forms, which then ask here again.
     /// </returns>
     public static JsonTypeInfo<T>? FromApplication<T>(JsonSerializerOptions options)
@@ -51,9 +52,9 @@ public static class LayeredJson
         {
             foreach (var resolver in options.TypeInfoResolverChain)
             {
-                if (resolver.GetTypeInfo(type: typeof(T), options: options) is JsonTypeInfo<T> info)
+                if (resolver.GetTypeInfo(type: typeof(T), options: options) is not null)
                 {
-                    return info;
+                    return null;
                 }
             }
         }
