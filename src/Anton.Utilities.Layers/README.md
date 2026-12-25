@@ -84,6 +84,9 @@ var path = new NodePath<MutableNode>([tree.BaseNode, course.Node]);
 var exam = path.ConstructValue<ExamConfig>();
 ```
 
+Any number of threads can construct configs at once, as long as nothing changes the layers
+meanwhile. Finish them before the application starts reading, or use a lock.
+
 `Anton.Utilities.ScopedConfigs` reads configs from the container for whatever the current scope is
 about, and `Anton.Utilities.Layers.Json` saves layers and reads them back.
 

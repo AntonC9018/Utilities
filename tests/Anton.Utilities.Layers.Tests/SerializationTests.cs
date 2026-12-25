@@ -105,6 +105,21 @@ public sealed class SerializationTests
         await Assert.ThrowsAnyAsync<JsonException>(() => tree.ReadIntoRoot(json));
     }
 
+    [Theory]
+    [InlineData("""[{"RegistryConfig":{"MaxDistance":9}}] x""")]
+    [InlineData("""[{"RegistryConfig":{"MaxDistance":9}},{"Nope":{}}]""")]
+    [InlineData("""[{"RegistryConfig":{"MaxDistance":9}},{"RegistryConfig":{"MaxDistance":"a"}}]""")]
+    public async Task AFileThatCannotBeReadChangesNothing(string json)
+    {
+        using var tree = new TestTree();
+        var config = tree.Root.Builder<RegistryConfig>().Value();
+        config.MaxDistance = 1;
+
+        await Assert.ThrowsAnyAsync<Exception>(() => tree.ReadIntoRoot(json));
+
+        Assert.Equal(expected: 1, actual: config.MaxDistance);
+    }
+
     [Fact]
     public async Task ALineBreakAtTheEndIsFine()
     {

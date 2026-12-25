@@ -1,11 +1,10 @@
-using System.Collections.Concurrent;
-
 namespace Anton.Utilities.Layers;
 
 /// <summary>A layer: its name, and what it does to each config.</summary>
+/// <remarks>Any number of threads can read layers, but not while something changes them.</remarks>
 public abstract class LayerData
 {
-    private readonly ConcurrentDictionary<NodeDataKey, NodeDataContainer> _configs = new();
+    private readonly Dictionary<NodeDataKey, NodeDataContainer> _configs = new();
 
     private protected LayerData()
     {
@@ -33,8 +32,14 @@ public abstract class LayerData
 
     public NodeDataContainer<T> GetOrAdd<T>() where T : class, INodeData<T>
     {
-        var container = _configs.GetOrAdd(key: T.Key.Value, valueFactory: static _ => new NodeDataContainer<T>());
-        return Typed<T>(container);
+        if (Get<T>() is { } existing)
+        {
+            return existing;
+        }
+
+        var ret = new NodeDataContainer<T>();
+        _configs.Add(key: T.Key.Value, value: ret);
+        return ret;
     }
 
     public void ClearData() => _configs.Clear();

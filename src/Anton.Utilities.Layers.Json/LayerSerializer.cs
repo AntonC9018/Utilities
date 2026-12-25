@@ -97,7 +97,7 @@ public sealed class LayerSerializer
 
     /// <summary>
     /// Reads every layer and puts its values into the one that <paramref name="findLayer"/>
-    /// returns, merging them into what it already has.
+    /// returns, merging them into what it already has. When something can't be read, no layer changes.
     /// </summary>
     public async Task DeserializeValues(
         Stream input,
@@ -118,21 +118,29 @@ public sealed class LayerSerializer
         var reader = new Utf8JsonReader(jsonData: json, options: _jsonOptions.ToReaderOptions());
         reader.Read();
         Expect(reader: reader, expected: JsonTokenType.StartArray);
+        var layers = new List<PendingLayer>();
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
             Expect(reader: reader, expected: JsonTokenType.StartObject);
             var configs = ReadLayer(reader: ref reader, layer: out var layer);
-            var target = findLayer(arg1: layer, arg2: configs);
-            foreach (var config in configs)
+            layers.Add(new(Layer: layer, Configs: configs));
+        }
+
+        // Throws when there is something after the array.
+        reader.Read();
+
+        foreach (var layer in layers)
+        {
+            var target = findLayer(arg1: layer.Layer, arg2: layer.Configs);
+            foreach (var config in layer.Configs)
             {
                 var configJson = Config(config.Key);
                 configJson.MergeInto(layer: target, value: config.Value);
             }
         }
-
-        // Throws when there is something after the array.
-        reader.Read();
     }
+
+    private readonly record struct PendingLayer(Layer? Layer, PendingConfigs Configs);
 
     private PendingConfigs ReadLayer(ref Utf8JsonReader reader, out Layer? layer)
     {
