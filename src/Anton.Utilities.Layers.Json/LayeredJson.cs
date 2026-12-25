@@ -29,26 +29,52 @@ public static class LayeredJson
     /// options. Without it only writing or reading a value fails, so that configs that leave it
     /// unset still work.
     /// </summary>
-    public static JsonTypeInfo<T> FromApplication<T>(JsonSerializerOptions options)
+    /// <returns>
+    /// Null while this method already looks for the same type, because the application may have
+    /// wrapped the generated forms, which then ask here again.
+    /// </returns>
+    public static JsonTypeInfo<T>? FromApplication<T>(JsonSerializerOptions options)
     {
         if (FromOptions<T>(options) is { } ret)
         {
             return ret;
         }
 
-        foreach (var resolver in options.TypeInfoResolverChain)
+        var outerSearch = Search<T>.Options;
+        if (ReferenceEquals(objA: outerSearch, objB: options))
         {
-            if (resolver is LayeredJsonResolver)
-            {
-                continue;
-            }
+            return null;
+        }
 
-            if (resolver.GetTypeInfo(type: typeof(T), options: options) is JsonTypeInfo<T> info)
+        Search<T>.Options = options;
+        try
+        {
+            foreach (var resolver in options.TypeInfoResolverChain)
             {
-                return info;
+                if (resolver.GetTypeInfo(type: typeof(T), options: options) is JsonTypeInfo<T> info)
+                {
+                    return info;
+                }
             }
         }
+        finally
+        {
+            Search<T>.Options = outerSearch;
+        }
         return FromConverter<T>(options: options, converter: new UnsupportedConverter<T>());
+    }
+
+    /// <summary>The options that the current thread searches for a form of the type.</summary>
+    private static class Search<T>
+    {
+        [ThreadStatic] public static JsonSerializerOptions? Options;
+    }
+
+    /// <summary>Reads and writes numbers the way the options say, which a new form doesn't by itself.</summary>
+    public static JsonTypeInfo<T> WithNumbersOfOptions<T>(JsonTypeInfo<T> info)
+    {
+        info.NumberHandling = null;
+        return info;
     }
 
     public static JsonTypeInfo<T> FromConverter<T>(JsonSerializerOptions options, JsonConverter converter)

@@ -20,6 +20,12 @@ internal sealed class LayeredJsonResolver : IJsonTypeInfoResolver
             .ToLookup(keySelector: x => x.Root, elementSelector: x => x);
     }
 
+    public static void Configure(JsonSerializerOptions options, IReadOnlyCollection<LayeredJsonModule> modules)
+    {
+        options.RespectRequiredConstructorParameters = true;
+        options.TypeInfoResolverChain.Insert(index: 0, item: new LayeredJsonResolver(modules));
+    }
+
     public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
     {
         var ret = FindTypeInfo(type: type, options: options);

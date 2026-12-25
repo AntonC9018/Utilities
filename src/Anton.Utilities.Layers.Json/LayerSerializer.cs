@@ -46,7 +46,7 @@ public sealed class LayerSerializer
     {
         var ret = new JsonSerializerOptions();
         configure?.Invoke(ret);
-        ret.TypeInfoResolverChain.Insert(index: 0, item: new LayeredJsonResolver(modules));
+        LayeredJsonResolver.Configure(options: ret, modules: modules);
         return ret;
     }
 

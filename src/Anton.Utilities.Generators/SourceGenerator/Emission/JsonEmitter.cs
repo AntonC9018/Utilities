@@ -146,15 +146,15 @@ internal sealed class JsonEmitter(EmissionContext context)
         {
             string creator = isCreated ? $"static () => new {type}()" : "null";
             string range = createRange is null ? "" : $", {createRange}";
-            return $"{Services}.{method}<{arguments}>(options, new {Metadata}.JsonCollectionInfoValues<{type}> {{ ObjectCreator = {creator} }}{range})";
+            return $"{Helper}.WithNumbersOfOptions({Services}.{method}<{arguments}>(options, new {Metadata}.JsonCollectionInfoValues<{type}> {{ ObjectCreator = {creator} }}{range}))";
         }
     }
 
     private void WriteObject(IndentedTextWriter writer, JsonObjectForm form)
     {
         string type = form.Type.FullName();
-        writer.WriteLine($"return {Services}.CreateObjectInfo<{type}>(options, new {Metadata}.JsonObjectInfoValues<{type}>");
-        using (writer.WriteBlock(");"))
+        writer.WriteLine($"return {Helper}.WithNumbersOfOptions({Services}.CreateObjectInfo<{type}>(options, new {Metadata}.JsonObjectInfoValues<{type}>");
+        using (writer.WriteBlock("));"))
         {
             WriteConstructor(writer: writer, form: form);
             writer.WriteLine("PropertyMetadataInitializer = _ =>");

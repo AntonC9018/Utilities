@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Drawing;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Anton.Utilities.BasicOperations;
 using Anton.Utilities.Layers.Json;
 using Anton.Utilities.Layers.Tests.Parts;
@@ -135,6 +136,58 @@ public sealed class UnusualValueTests : IDisposable
                 options.Converters.Add(new ColorConverter());
             });
         }
+    }
+
+    [Fact]
+    public async Task ATypeWithoutSerializedFormIsNamedWhenTheApplicationWrapsTheResolver()
+    {
+        using var tree = new TestTree(services =>
+        {
+            services.PostConfigure<JsonSerializerOptions>(LayerSerializer.OptionsName, options =>
+            {
+                options.TypeInfoResolver = options.TypeInfoResolver!.WithAddedModifier(_ => {});
+            });
+        });
+        ConfigOf(tree).Background = Color.Red;
+
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => tree.Write());
+
+        var cause = Assert.IsType<NoSerializedFormException>(exception.InnerException);
+        Assert.Equal(expected: typeof(Color), actual: cause.Type);
+    }
+
+    [Fact]
+    public async Task AMissingConstructorArgumentIsRefused()
+    {
+        const string json = """
+            [{"RegistryConfig":{"Credentials":{
+                "$type":"ValueCredentialsSource",
+                "Value":{"Login":"me"}
+            }}}]
+            """;
+
+        var exception = await Assert.ThrowsAsync<JsonException>(() => _tree.ReadIntoRoot(json));
+
+        Assert.Contains(expectedSubstring: nameof(Credentials.Password), actualString: exception.Message);
+    }
+
+    [Fact]
+    public async Task NumbersAreReadTheWayTheOptionsSay()
+    {
+        using var tree = new TestTree(services =>
+        {
+            services.ConfigureNodeDataJsonSerialization(options =>
+            {
+                options.NumberHandling = JsonNumberHandling.AllowReadingFromString;
+            });
+        });
+
+        await tree.ReadIntoRoot("""[{"RegistryConfig":{"MaxDistance":"3","Columns":["4"],"Marks":{"one":"5"}}}]""");
+
+        var config = tree.Root.Builder<RegistryConfig>().Value();
+        Assert.Equal(expected: 3, actual: config.MaxDistance);
+        Assert.Equal(expected: [4], actual: config.Columns!);
+        Assert.Equal(expected: 5, actual: config.Marks["one"]);
     }
 
     [Fact]

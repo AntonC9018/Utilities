@@ -53,8 +53,7 @@ internal sealed class ConfigureLayeredJson(IEnumerable<LayeredJsonModule> module
         if (name == LayerSerializer.OptionsName)
         {
             // The application can add resolvers for what its converters serialize.
-            var resolver = new LayeredJsonResolver(modules.ToArray());
-            options.TypeInfoResolverChain.Insert(index: 0, item: resolver);
+            LayeredJsonResolver.Configure(options: options, modules: modules.ToArray());
         }
     }
 }
