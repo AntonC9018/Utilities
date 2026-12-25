@@ -76,6 +76,21 @@ public sealed class DiagnosticTests
     // Hierarchies
     [InlineData("AUL0021", "[OpenHierarchy] public abstract class B { } public sealed class D<T> : B { }")]
     // Names
+    [InlineData("AUL0026", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [Immutable] public sealed class I : List<int> { }")]
+    [InlineData("AUL0026", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [Immutable] public sealed class I : Dictionary<string, int> { }")]
+    [InlineData("AUL0026", "[LayeredData] public sealed partial class C { public I? X { get; set; } } public struct I { public int A; public int B; }")]
+    [InlineData("AUL0026", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [Immutable] public sealed class I { [System.Text.Json.Serialization.JsonInclude] internal int? A { get; set; } }")]
+    [InlineData("AUL0026", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [Immutable] public sealed class I { [System.Text.Json.Serialization.JsonInclude] private int _a; }")]
+    [InlineData("AUL0026", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [Immutable] public sealed class I { public I() { } public I(int a) { A = a; } public int A { get; } }")]
+    [InlineData("AUL0026", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [Immutable] public sealed class I : B { public override int? A { get => base.A; } } public class B { public virtual int? A { get; set; } }")]
+    [InlineData("AUL0026", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [Immutable] public sealed class I { [Obsolete(\"\", true)] public int? A { get; set; } }")]
+    [InlineData("AUL0026", "[LayeredData] public sealed partial class C { public I? X { get; set; } } [Immutable] public sealed class I { public List<N>? A { get; set; } } public sealed class N { public int? A { get; } = 1; }")]
+    [InlineData("AUL0025", "[LayeredData(Key = \"$LayerName\")] public sealed partial class C { public int? X { get; set; } }")]
+    [InlineData("AUL0025", "[LayeredData] public sealed partial class C { public int? Ab { get; set; } [System.Text.Json.Serialization.JsonPropertyName(\"Ab\")] public int? D { get; set; } }")]
+    [InlineData("AUL0002", "[LayeredData] public sealed partial class C { public I<int>? X { get; set; } } [Immutable] public sealed record I<T>(T V, I<I<T>>? Inner);")]
+    [InlineData("AUL0006", "[LayeredData] public sealed partial class C { public int? X { get; [Obsolete(\"\", true)] set; } }")]
+    [InlineData("AUL0006", "[LayeredData] public sealed partial class C : B { public override int? X { get => base.X; } } public class B { public virtual int? X { get; set; } }")]
+    [InlineData("AUL0006", "[LayeredData] public sealed partial class C : B { public override int? X { set => base.X = value; } } public class B { public virtual int? X { get; set; } }")]
     [InlineData("AUL0025", "namespace A { [LayeredData] public sealed partial class C { } } namespace B { [LayeredData] public sealed partial class C { } }")]
     [InlineData("AUL0025", "[OpenHierarchy] public abstract class R { } namespace A { public sealed class D : R { } } namespace B { public sealed class D : R { } }")]
     [InlineData("AUL0028", "[GenerateOperations] public sealed class C { } public sealed class COperations { }")]
@@ -157,6 +172,7 @@ public sealed class DiagnosticTests
     [InlineData("[Immutable] public sealed class I { public int? A { get; set; } }", "public List<I>? X { get; set; }")]
     [InlineData("public enum I { A }", "public (I, string)? X { get; set; }")]
     [InlineData("public readonly record struct I(int A);", "public Dictionary<string, I>? X { get; set; }")]
+    [InlineData("public sealed class I<T> { public T? A { get; } public I<I<T>>? B { get; } }", "public I<int>? X { get; set; }")]
     public void AnObjectOfAnotherProjectThatNeverChangesIsShared(string dependency, string property)
     {
         var run = GeneratorRun.OfReferencing(

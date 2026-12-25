@@ -126,7 +126,7 @@ internal static class Diagnostics
 
     public static readonly DiagnosticDescriptor DuplicateName = Error(
         id: "AUL0025",
-        title: "Several types with one serialized name",
+        title: "One serialized name for several things",
         message: "'{0}' and '{1}' are both saved as '{2}'; rename one of them");
 
     public static readonly DiagnosticDescriptor NotReadable = Warning(

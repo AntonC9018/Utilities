@@ -38,6 +38,7 @@ internal sealed class JsonAnalyzer(
         comparer: SymbolEqualityComparer.Default);
     private readonly HashSet<ITypeSymbol> _seen = new(SymbolEqualityComparer.Default);
     private readonly Queue<ITypeSymbol> _pending = new();
+    private readonly HashSet<ISymbol> _expanding = new(SymbolEqualityComparer.Default);
 
     // What isn't here can be reported already, for how it merges.
     private readonly HashSet<ITypeSymbol> _replaced = new(SymbolEqualityComparer.Default);
@@ -81,15 +82,22 @@ internal sealed class JsonAnalyzer(
 
     private JsonForm FormOf(ITypeSymbol type)
     {
+        bool isReplaced = _replaced.Contains(type);
         if (type.TryGetNullableValue(out var value))
         {
-            Use(value);
+            UsePart(type: value, isReplaced: isReplaced);
             return new JsonNullableForm(Type: type, Value: value);
         }
 
         if (FindConverter(type) is { } converter)
         {
             return new JsonConverterForm(Type: type, Converter: converter);
+        }
+
+        if (type.IsExpanding())
+        {
+            ReportExpanding(type);
+            return new JsonOptionsForm(type);
         }
 
         if (JsonScalars.FindConverter(type) is { } scalar)
@@ -104,13 +112,16 @@ internal sealed class JsonAnalyzer(
 
         if (types.Wrappers.Find(type) is { } wrapper)
         {
-            Use(wrapper.Value);
+            UsePart(type: wrapper.Value, isReplaced: isReplaced);
             return new JsonWrapperForm(Type: type, Wrapper: wrapper);
         }
 
         if (Collections.Find(type) is { } collection)
         {
-            return CollectionForm(type: type, collection: collection);
+            return CollectionForm(
+                type: type,
+                collection: collection,
+                isReplaced: isReplaced);
         }
 
         bool isObject = type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Interface }
@@ -122,17 +133,42 @@ internal sealed class JsonAnalyzer(
         return new JsonOptionsForm(type);
     }
 
-    private JsonForm CollectionForm(ITypeSymbol type, CollectionModel collection)
+    /// <summary>What is inside a value that is replaced whole is replaced with it.</summary>
+    private void UsePart(ITypeSymbol type, bool isReplaced)
+    {
+        if (isReplaced)
+        {
+            _replaced.Add(type);
+        }
+        Use(type);
+    }
+
+    private void ReportExpanding(ITypeSymbol type)
+    {
+        var definition = type.OriginalDefinition;
+        if (_expanding.Add(definition))
+        {
+            diagnostics.Report(
+                descriptor: Diagnostics.UnsupportedType,
+                symbol: definition,
+                arguments: "it contains ever deeper types of itself; put [JsonConverter] on it");
+        }
+    }
+
+    private JsonForm CollectionForm(
+        ITypeSymbol type,
+        CollectionModel collection,
+        bool isReplaced)
     {
         if (collection.Kind == CollectionKind.Unsupported)
         {
             return new JsonOptionsForm(type);
         }
 
-        Use(collection.Item);
+        UsePart(type: collection.Item, isReplaced: isReplaced);
         if (collection.DictionaryKey is { } key)
         {
-            Use(key);
+            UsePart(type: key, isReplaced: isReplaced);
         }
         return new JsonCollectionForm(Type: type, Collection: collection);
     }
@@ -144,7 +180,8 @@ internal sealed class JsonAnalyzer(
         var properties = ImmutableArray.CreateBuilder<JsonPropertyModel>();
         bool isSupported = HasOnlySupportedAttributes(symbol: type, type: type);
         var unsetForms = UnsetFormsOf(type);
-        foreach (var symbol in PropertiesOf(type))
+        var symbols = PropertiesOf(type);
+        foreach (var symbol in symbols)
         {
             // Every attribute counts, also when the property is left out.
             bool isPropertySupported = HasOnlySupportedAttributes(symbol: symbol, type: type);
@@ -162,7 +199,15 @@ internal sealed class JsonAnalyzer(
         }
 
         // Leaving something out silently would lose data.
-        if (!isSupported)
+        bool isReplaced = IsReplaced(type);
+        string? unsaved = UnsavedStateOf(type: type, properties: properties);
+        ReportLostValues(
+            type: type,
+            constructor: constructor,
+            isReplaced: isReplaced,
+            unsaved: unsaved);
+        ReportDuplicateNames(properties);
+        if (!isSupported || unsaved is not null)
         {
             return new JsonOptionsForm(type);
         }
@@ -170,11 +215,8 @@ internal sealed class JsonAnalyzer(
         // The serializer looks up the type even when the property has a converter of its own.
         foreach (var property in properties)
         {
-            if (property.Symbol.HasAttribute(RuntimeNames.Immutable))
-            {
-                _replaced.Add(property.Symbol.Type.WithoutNullable());
-            }
-            Use(property.Symbol.Type);
+            bool isPropertyReplaced = isReplaced || property.Symbol.HasAttribute(RuntimeNames.Immutable);
+            UsePart(type: property.Symbol.Type, isReplaced: isPropertyReplaced);
         }
         if (constructor is not null)
         {
@@ -183,11 +225,76 @@ internal sealed class JsonAnalyzer(
                 Use(parameter.Type);
             }
         }
-        ReportLostValues(type: type, constructor: constructor);
         return new JsonObjectForm(
             Type: type,
             Constructor: constructor,
             Properties: properties.ToImmutable());
+    }
+
+    private bool IsReplaced(INamedTypeSymbol type)
+    {
+        if (type.IsValueType || LayeredTypes.IsImmutable(type))
+        {
+            return true;
+        }
+
+        bool isPartOfReplaced = _replaced.Contains(type);
+        return isPartOfReplaced;
+    }
+
+    private string? UnsavedStateOf(INamedTypeSymbol type, IEnumerable<JsonPropertyModel> properties)
+    {
+        // What a merged class can't keep is an error already, and what isn't created isn't saved.
+        if (type.IsAbstract || _layered.ContainsKey(type))
+        {
+            return null;
+        }
+
+        var saved = properties
+            .Select(x => x.Symbol)
+            .ToArray();
+        if (saved.FirstOrDefault(HasObsoleteError) is { } obsolete)
+        {
+            return $"using '{obsolete.Name}' is an error, because it is obsolete; make that a warning, or put [JsonIgnore] on it";
+        }
+
+        string? ret = UnsavedState.Find(type: type, saved: saved);
+        return ret;
+    }
+
+    private static bool HasObsoleteError(IPropertySymbol property)
+    {
+        ISymbol?[] symbols =
+        [
+            property,
+            property.GetMethod,
+            property.SetMethod,
+        ];
+        return symbols.Any(x => x?.IsObsoleteError() == true);
+    }
+
+    private void ReportDuplicateNames(IEnumerable<JsonPropertyModel> properties)
+    {
+        var names = new Dictionary<string, IPropertySymbol>();
+        foreach (var property in properties)
+        {
+            string name = property.SerializedName ?? property.Symbol.Name;
+            if (!names.TryGetValue(key: name, value: out var other))
+            {
+                names.Add(key: name, value: property.Symbol);
+                continue;
+            }
+
+            diagnostics.ReportAt(
+                descriptor: Diagnostics.DuplicateName,
+                symbol: property.Symbol,
+                arguments:
+                [
+                    DiagnosticBag.DisplayName(property.Symbol),
+                    DiagnosticBag.DisplayName(other),
+                    name,
+                ]);
+        }
     }
 
     private Dictionary<ISymbol, UnsetForm> UnsetFormsOf(INamedTypeSymbol type)
@@ -204,10 +311,13 @@ internal sealed class JsonAnalyzer(
     }
 
     /// <summary>Such objects look fine until the application starts the next time.</summary>
-    private void ReportLostValues(INamedTypeSymbol type, IMethodSymbol? constructor)
+    private void ReportLostValues(
+        INamedTypeSymbol type,
+        IMethodSymbol? constructor,
+        bool isReplaced,
+        string? unsaved)
     {
         bool hasEmpty = _layered.TryGetValue(key: type, value: out var model) && model.Roles.Empty is not null;
-        bool isReplaced = LayeredTypes.IsImmutable(type) || _replaced.Contains(type);
         if (!hasEmpty && !isReplaced)
         {
             return;
@@ -216,7 +326,7 @@ internal sealed class JsonAnalyzer(
         // The registered types of a hierarchy are saved with their names.
         var roots = LayeredTypes.HierarchyRootsOf(type);
         bool isInHierarchy = LayeredTypes.IsHierarchyRoot(type) || roots.Any();
-        string? problem = null;
+        string? problem = unsaved;
         if (type.IsAbstract)
         {
             if (!isInHierarchy)

@@ -292,6 +292,11 @@ internal static class Symbols
             return false;
         }
 
+        if (property.OverridesOneAccessor())
+        {
+            return false;
+        }
+
         bool hasField = property.ContainingType
             .GetMembers()
             .OfType<IFieldSymbol>()
@@ -301,6 +306,57 @@ internal static class Symbols
             return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Whether the property overrides one accessor, and the other is still the one of a base class.
+    /// </summary>
+    public static bool OverridesOneAccessor(this IPropertySymbol property)
+    {
+        bool isWhole = property is { GetMethod: not null, SetMethod: not null };
+        if (isWhole)
+        {
+            return false;
+        }
+
+        for (var current = property.OverriddenProperty; current is not null; current = current.OverriddenProperty)
+        {
+            if (current is { GetMethod: not null, SetMethod: not null })
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a generic type is inside its own type arguments so often that it has to be one that
+    /// contains ever deeper types of itself, and following its properties would never end.
+    /// </summary>
+    public static bool IsExpanding(this ITypeSymbol type)
+    {
+        const int maxDepth = 6;
+        return SelfNesting(type: type, outer: []) > maxDepth;
+    }
+
+    private static int SelfNesting(ITypeSymbol type, ImmutableList<ITypeSymbol> outer)
+    {
+        if (type is IArrayTypeSymbol array)
+        {
+            int inItem = SelfNesting(type: array.ElementType, outer: outer);
+            return inItem;
+        }
+
+        if (type is not INamedTypeSymbol { IsGenericType: true } named)
+        {
+            return 0;
+        }
+
+        var definition = named.OriginalDefinition;
+        int own = outer.Count(x => x.Is(definition));
+        var inside = outer.Add(definition);
+        int inArguments = named.TypeArguments.Max(x => SelfNesting(type: x, outer: inside));
+        return Math.Max(val1: own, val2: inArguments);
     }
 
     /// <summary>Whether using the symbol is a compile error.</summary>

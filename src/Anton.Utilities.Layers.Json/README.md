@@ -23,8 +23,9 @@ Pass the module of every project that has configs. With a container, the generat
   are left out, and private setters of your own classes are saved as well. The usual
   `System.Text.Json` attributes work.
 - Only values are saved. Updates are code, so they aren't.
-- Two warnings tell you before a file does. `AUL0026` marks a class that would be saved but couldn't
-  be read back, and `AUL0025` two types that would be saved under the same name.
+- Two diagnostics tell you before a file does. `AUL0026` marks a class that would be saved but
+  couldn't be read back whole, and `AUL0025` two things that would be saved under the same name.
+- When a file can't be read, no layer changes.
 - Add converters and `IJsonTypeInfoResolver`s with the second parameter of the constructor, or with
   `services.ConfigureNodeDataJsonSerialization(...)`. A type from a library without either is only
   reported when a layer sets it.

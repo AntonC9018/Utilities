@@ -43,5 +43,6 @@ public static class RuntimeNames
     public const string Wrapper = "Anton.Utilities.Wrappers.WrapperAttribute";
     public const string ServiceCollection = "Microsoft.Extensions.DependencyInjection.IServiceCollection";
     public const string ValidationAttribute = "System.ComponentModel.DataAnnotations.ValidationAttribute";
+    public const string LayerNameProperty = "$LayerName";
     public const string JsonNamespace = "System.Text.Json.Serialization";
 }

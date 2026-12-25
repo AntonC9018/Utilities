@@ -334,6 +334,18 @@ internal sealed class ModuleAnalyzer : ITypeUses
                 names: names,
                 name: config.Key,
                 type: config.Type);
+            if (_features.HasLayersJson && config.Key == RuntimeNames.LayerNameProperty)
+            {
+                _diagnostics.ReportAt(
+                    descriptor: Diagnostics.DuplicateName,
+                    symbol: config.Type,
+                    arguments:
+                    [
+                        config.Type.ToDisplayString(),
+                        "the name of the layer",
+                        config.Key,
+                    ]);
+            }
         }
 
         // Nothing else names the members of a hierarchy.

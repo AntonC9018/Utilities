@@ -38,7 +38,9 @@ internal static class SharedParts
             return null;
         }
 
-        if (LayeredTypes.IsImmutable(named) || !seen.Add(named))
+        // An expanding type has the same properties at every depth.
+        bool isKnown = LayeredTypes.IsImmutable(named) || named.IsExpanding();
+        if (isKnown || !seen.Add(named))
         {
             return null;
         }

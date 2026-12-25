@@ -117,7 +117,8 @@ internal sealed class PropertyAnalyzer(
             return false;
         }
 
-        bool hidesSetter = property is { SetMethod: null, DeclaringSyntaxReferences.IsEmpty: true };
+        bool isCompiledWithoutSetter = property is { SetMethod: null, DeclaringSyntaxReferences.IsEmpty: true };
+        bool hidesSetter = isCompiledWithoutSetter && !property.OverridesOneAccessor();
         if (hidesSetter)
         {
             ReportHiddenSetter(property);
@@ -125,13 +126,17 @@ internal sealed class PropertyAnalyzer(
         }
 
         string? problem = null;
-        if (property.IsObsoleteError())
+        if (HasObsoleteError(property: property, use: use))
         {
             problem = "using it is an error, because it is obsolete; make that a warning";
         }
         else if (property.DeclaredAccessibility != Accessibility.Public)
         {
             problem = "it isn't public; make it public, or private";
+        }
+        else if (IsHalfOverridden(property: property, use: use))
+        {
+            problem = "it overrides only one accessor; override both";
         }
         else if (use != PropertyUse.Read && property.SetMethod is null)
         {
@@ -160,6 +165,30 @@ internal sealed class PropertyAnalyzer(
             symbol: property,
             arguments: problem);
         return false;
+    }
+
+    private static bool HasObsoleteError(IPropertySymbol property, PropertyUse use)
+    {
+        if (property.IsObsoleteError() || property.GetMethod?.IsObsoleteError() == true)
+        {
+            return true;
+        }
+
+        if (use != PropertyUse.Read && property.SetMethod?.IsObsoleteError() == true)
+        {
+            return true;
+        }
+        return false;
+    }
+
+    private static bool IsHalfOverridden(IPropertySymbol property, PropertyUse use)
+    {
+        bool isRead = use == PropertyUse.Read && property.GetMethod is not null;
+        if (isRead || !property.OverridesOneAccessor())
+        {
+            return false;
+        }
+        return true;
     }
 
     private bool IsUnreachableInGeneric(IPropertySymbol property)
