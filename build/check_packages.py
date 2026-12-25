@@ -52,7 +52,7 @@ EXPECTED_DEPENDENCIES = {
     "Anton.Utilities.DependencyInjection.Helpers": frozenset({"Microsoft.Extensions.DependencyInjection.Abstractions"}),
     "Anton.Utilities.DependencyInjection.ScopePlans": frozenset({"Anton.Utilities.DependencyInjection.Helpers", "Microsoft.Extensions.DependencyInjection.Abstractions"}),
     "Anton.Utilities.DependencyInjection.CommandDotNet": frozenset({"Anton.Utilities.DependencyInjection.ScopePlans", "CommandDotNet", "Microsoft.Extensions.DependencyInjection"}),
-    "Anton.Utilities.Trees": frozenset({"Anton.Utilities"}),
+    "Anton.Utilities.Trees": frozenset(),
     "Anton.Utilities.BasicOperations": frozenset({"Anton.Utilities", "Anton.Utilities.Generators"}),
     "Anton.Utilities.Building": frozenset({"Anton.Utilities.Generators"}),
     "Anton.Utilities.Layers": frozenset({"Anton.Utilities.BasicOperations", "Anton.Utilities.Trees"}),

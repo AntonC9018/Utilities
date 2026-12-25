@@ -1,5 +1,5 @@
 using System.Collections;
-using static Anton.Utilities.UnreachableHelper;
+using System.Diagnostics;
 
 namespace Anton.Utilities.Trees;
 
@@ -80,8 +80,25 @@ public sealed class DfsEnumerator<TNode> : IDfsController, IEnumerator<DfsEnumer
         return true;
     }
 
+    /// <summary>
+    /// Forgets the action when nothing is left below the node that it was for. It would leave out
+    /// the nodes next to it instead.
+    /// </summary>
+    private void EndPreventRecursionOnce()
+    {
+        if (Action == DfsAction.PreventRecursionOnce)
+        {
+            Action = DfsAction.Recurse;
+        }
+    }
+
     public bool MoveNext()
     {
+        if (Current.State == DfsVisitationState.AfterProcess)
+        {
+            EndPreventRecursionOnce();
+        }
+
         while (true)
         {
             if (_stack.Count == 0)
@@ -99,6 +116,12 @@ public sealed class DfsEnumerator<TNode> : IDfsController, IEnumerator<DfsEnumer
                         {
                             continue;
                         }
+                        break;
+                    }
+                case DfsVisitationState.AfterChildren:
+                case DfsVisitationState.AfterProcess:
+                    {
+                        EndPreventRecursionOnce();
                         break;
                     }
             }
@@ -176,7 +199,7 @@ public sealed class DfsEnumerator<TNode> : IDfsController, IEnumerator<DfsEnumer
 
                 default:
                     {
-                        throw Unreachable();
+                        throw new UnreachableException();
                     }
             }
         }

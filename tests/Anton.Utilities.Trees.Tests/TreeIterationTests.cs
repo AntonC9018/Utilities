@@ -123,6 +123,62 @@ public sealed class TreeIterationTests
         VisitSequence.AssertInOrder(expected: expected, actual: recorder.Records);
     }
 
+    [Theory]
+    [InlineData(DfsVisitationState.Process)]
+    [InlineData(DfsVisitationState.AfterProcess)]
+    public void PreventRecursionOnce_OnNodeWithoutChildren_KeepsTheNodesNextToIt(DfsVisitationState state)
+    {
+        DfsEnumerable<Folder> e = new(LeafBeforeSubtree());
+        var visited = new List<string>();
+
+        foreach (var x in e)
+        {
+            if (x.State == DfsVisitationState.Process)
+            {
+                visited.Add(x.Node.Name);
+            }
+            if (x.Node.Name == "A" && x.State == state)
+            {
+                x.Controller.Action = DfsAction.PreventRecursionOnce;
+            }
+        }
+
+        Assert.Equal(expected: ["Root", "A", "B", "C"], actual: visited);
+    }
+
+    [Theory]
+    [InlineData(DfsVisitationState.BeforeProcess)]
+    [InlineData(DfsVisitationState.Process)]
+    [InlineData(DfsVisitationState.AfterProcess)]
+    public void SkipCurrentChildren_EndsAtTheSameNode(DfsVisitationState state)
+    {
+        DfsEnumerable<Folder> e = new(LeafBeforeSubtree());
+        using var enumerator = e.GetEnumerator();
+        while (enumerator.MoveNext())
+        {
+            if (enumerator.Current.Node.Name == "A" && enumerator.Current.State == state)
+            {
+                break;
+            }
+        }
+
+        Assert.True(enumerator.SkipCurrentChildren());
+
+        Assert.Equal(expected: "A", actual: enumerator.Current.Node.Name);
+        Assert.Equal(expected: DfsVisitationState.AfterProcess, actual: enumerator.Current.State);
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(expected: "B", actual: enumerator.Current.Node.Name);
+    }
+
+    private static Folder LeafBeforeSubtree()
+    {
+        var subtree = new Folder("B", new Folder("C"));
+        return new(
+            "Root",
+            new Folder("A"),
+            subtree);
+    }
+
     [Fact]
     public void KeepPreventingRecursion_SkipsAllSubsequentChildren()
     {
