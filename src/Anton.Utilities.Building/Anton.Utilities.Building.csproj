@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.Building</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>Turns objects whose values can be missing into classes with only final, validated values, written by a source generator.</Description>
+    <PackageTags>utilities;builder;validation;defaults;source-generator</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what needs an explanation is documented. -->
+    <NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <Import Project="../Anton.Utilities.Generators/GeneratorDependency.targets" />
+</Project>
