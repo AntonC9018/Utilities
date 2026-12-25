@@ -156,6 +156,35 @@ public sealed class UnusualValueTests : IDisposable
         Assert.Equal(expected: typeof(Color), actual: cause.Type);
     }
 
+    [Theory]
+    [InlineData(JsonIgnoreCondition.Never)]
+    [InlineData(JsonIgnoreCondition.WhenWritingNull)]
+    public async Task UnsetConstructorArgumentsSurvive(JsonIgnoreCondition condition)
+    {
+        using var source = new TestTree(Configure);
+        var address = new Address(City: "Chisinau", Street: null, Floor: null);
+        var period = new Period(First: 1, Last: null, Direction: Direction.Forward);
+        ConfigOf(source).Address = address;
+        ConfigOf(source).Period = period;
+
+        string json = await source.Write();
+        using var target = new TestTree(Configure);
+        await target.ReadIntoRoot(json);
+
+        var config = ConfigOf(target);
+        Assert.Equal(expected: address, actual: config.Address);
+        Assert.Equal(expected: period, actual: config.Period);
+        return;
+
+        void Configure(IServiceCollection services)
+        {
+            services.ConfigureNodeDataJsonSerialization(options =>
+            {
+                options.DefaultIgnoreCondition = condition;
+            });
+        }
+    }
+
     [Fact]
     public async Task AMissingConstructorArgumentIsRefused()
     {

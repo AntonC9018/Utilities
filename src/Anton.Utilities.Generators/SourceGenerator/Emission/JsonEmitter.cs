@@ -208,21 +208,45 @@ internal sealed class JsonEmitter(EmissionContext context)
         bool isNullable = parameter.NullableAnnotation != NullableAnnotation.NotAnnotated;
         string isNullableText = isNullable ? "true" : "false";
         string ret = $"Name = {name}, ParameterType = typeof({type}), Position = {parameter.Ordinal}, IsNullable = {isNullableText}";
-        if (!parameter.HasExplicitDefaultValue)
+        if (parameter.HasExplicitDefaultValue || AcceptsNull(parameter))
         {
-            return ret;
+            return $"{ret}, HasDefaultValue = true, DefaultValue = {DefaultOf(parameter)}";
         }
-        return $"{ret}, HasDefaultValue = true, DefaultValue = {DefaultOf(parameter)}";
+        return ret;
+    }
+
+    private static bool AcceptsNull(IParameterSymbol parameter)
+    {
+        if (parameter.Type.TryGetNullableValue(out _))
+        {
+            return true;
+        }
+        if (parameter.Type.IsValueType)
+        {
+            return false;
+        }
+        if (parameter.NullableAnnotation == NullableAnnotation.NotAnnotated)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Whether the constructor gets null for a value that isn't in the JSON.</summary>
+    private static bool IsNullWhenLeftOut(IParameterSymbol parameter)
+    {
+        bool hasOtherDefault = parameter is { HasExplicitDefaultValue: true, ExplicitDefaultValue: not null };
+        return !hasOtherDefault && AcceptsNull(parameter);
     }
 
     private static string DefaultOf(IParameterSymbol parameter)
     {
         string type = parameter.Type.RuntimeName();
-        if (parameter.ExplicitDefaultValue is not { } value)
+        if (parameter is not { HasExplicitDefaultValue: true, ExplicitDefaultValue: { } value })
         {
             return $"default({type})";
         }
-        return $"({type}) {Expressions.Literal(value)}";
+        return $"({type}) ({Expressions.Literal(value)})";
     }
 
     private void WriteProperty(
@@ -297,17 +321,42 @@ internal sealed class JsonEmitter(EmissionContext context)
     /// <summary>Whether to write nothing when the layer doesn't set the property.</summary>
     private static bool LeavesOut(JsonPropertyModel property)
     {
-        // Reading an object without a required property fails.
-        return property is { IgnoreCondition: null, IsRequired: false };
+        return property.IgnoreCondition is null && !IsNeeded(property);
+    }
+
+    /// <summary>Whether reading an object without the property fails, or gives another value.</summary>
+    private static bool IsNeeded(JsonPropertyModel property)
+    {
+        if (property.IsRequired)
+        {
+            return true;
+        }
+        if (property.Parameter is not { } parameter)
+        {
+            return false;
+        }
+        if (IsNullWhenLeftOut(parameter))
+        {
+            return false;
+        }
+        return true;
     }
 
     private static string? IgnoreConditionOf(JsonPropertyModel property)
     {
-        if (LeavesOut(property) && property.Unset == UnsetForm.Null)
+        if (property.IgnoreCondition is { } ret)
+        {
+            return ret;
+        }
+        if (IsNeeded(property))
+        {
+            return "Never";
+        }
+        if (property.Unset == UnsetForm.Null)
         {
             return "WhenWritingNull";
         }
-        return property.IgnoreCondition;
+        return null;
     }
 
     private static string? IsSetExpression(JsonPropertyModel property)

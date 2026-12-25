@@ -390,7 +390,8 @@ internal sealed class JsonAnalyzer(
     {
         ret = null!;
         string? ignoreCondition = IgnoreConditionOf(symbol);
-        bool isInConstructor = constructor is not null && constructor.Parameters.Any(x => Matches(parameter: x, property: symbol));
+        var parameter = constructor?.Parameters.FirstOrDefault(x => Matches(parameter: x, property: symbol));
+        bool isInConstructor = parameter is not null;
         bool includesPrivate = isOwn || symbol.HasAttribute(IncludeAttribute);
         bool isSet = symbol.SetMethod is { } setter
             && (setter.DeclaredAccessibility == Accessibility.Public || includesPrivate);
@@ -407,6 +408,7 @@ internal sealed class JsonAnalyzer(
         UnsetForm? unset = unsetForms.TryGetValue(key: symbol, value: out var found) ? found : null;
         ret = new(
             Symbol: symbol,
+            Parameter: parameter,
             IsSet: isSet && !isInConstructor,
             IsRequired: isRequired,
             Unset: unset,
