@@ -28,7 +28,9 @@ The config is as the layers wrote it, with nulls where none sets a value. To get
 install [`Anton.Utilities.Building`][building] and use `DataProvider<BuiltCalendarConfig>`. A config
 gets that class without `[Built]`.
 
-A project that isn't registered is reported when something needs its types, with the method to call.
+`DataProvider<T>` works for every config once one project is registered. Registering a project also
+lets its configs be found by their keys, which `LayerSerializer` and reads without a type need. An
+unknown key throws `NodeDataKeyNotFoundException`.
 
 [layers]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.Layers/README.md
 [building]: https://github.com/AntonC9018/Utilities/blob/main/src/Anton.Utilities.Building/README.md
