@@ -38,7 +38,13 @@ jobs:
             src/Anton.Utilities.DependencyInjection.Helpers/Anton.Utilities.DependencyInjection.Helpers.csproj \
             src/Anton.Utilities.DependencyInjection.ScopePlans/Anton.Utilities.DependencyInjection.ScopePlans.csproj \
             src/Anton.Utilities.DependencyInjection.CommandDotNet/Anton.Utilities.DependencyInjection.CommandDotNet.csproj \
-            src/Anton.Utilities.LayeredData/Anton.Utilities.LayeredData.csproj \
+            src/Anton.Utilities.Trees/Anton.Utilities.Trees.csproj \
+            src/Anton.Utilities.BasicOperations/Anton.Utilities.BasicOperations.csproj \
+            src/Anton.Utilities.Building/Anton.Utilities.Building.csproj \
+            src/Anton.Utilities.Layers/Anton.Utilities.Layers.csproj \
+            src/Anton.Utilities.Layers.Json/Anton.Utilities.Layers.Json.csproj \
+            src/Anton.Utilities.ScopedConfigs/Anton.Utilities.ScopedConfigs.csproj \
+            src/Anton.Utilities.Generators/SourceGenerator/Generators.SourceGenerator.csproj \
             src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj \
             src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj \
             src/Anton.Utilities.RichText.Html.Moodle/Anton.Utilities.RichText.Html.Moodle.csproj \

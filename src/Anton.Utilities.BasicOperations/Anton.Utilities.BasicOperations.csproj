@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Anton.Utilities.BasicOperations</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>Merging, copying and resetting of objects and lists, typed properties with paths, and notes of every change, all written by a source generator.</Description>
+    <PackageTags>utilities;merge;copy;source-generator</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what needs an explanation is documented. -->
+    <NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="../Anton.Utilities/Anton.Utilities.csproj" />
+  </ItemGroup>
+
+  <Import Project="../Anton.Utilities.Generators/GeneratorDependency.targets" />
+</Project>

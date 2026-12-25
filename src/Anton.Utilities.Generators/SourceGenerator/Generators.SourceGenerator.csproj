@@ -1,0 +1,21 @@
+<Project Sdk="Anton.SourceGeneration.Sdk/1.2.1">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Anton.Utilities.Generators</RootNamespace>
+    <PackageId>Anton.Utilities.Generators</PackageId>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Description>The source generator of Anton.Utilities.BasicOperations, Building, Layers, Layers.Json and ScopedConfigs. They bring it along, so it is never installed by itself.</Description>
+    <PackageTags>utilities;source-generator;merge;copy;builder;configuration</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <!-- Only the generator uses the shared project, so the package has nothing to reference. -->
+  <Target Name="KeepOnlyAnalyzers" AfterTargets="AddSourceGenerationSdkPackageFiles">
+    <ItemGroup>
+      <TfmSpecificPackageFile Remove="@(TfmSpecificPackageFile)" Condition="'%(TfmSpecificPackageFile.PackagePath)' == 'lib/netstandard2.0'" />
+    </ItemGroup>
+  </Target>
+</Project>

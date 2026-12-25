@@ -8,7 +8,9 @@ from zipfile import ZipFile
 BUILD_DIRECTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BUILD_DIRECTORY))
 from check_packages import (
+    ANALYZER_PACKAGE_IDS,
     EXPECTED_DEPENDENCIES,
+    GENERATOR_CARRIERS,
     PACKAGES,
     WRAPPERS_PACKAGE_ID,
     package_metadata,
@@ -19,7 +21,13 @@ PRERELEASE_PACKAGES = frozenset({
     "Anton.Utilities.DependencyInjection.Helpers",
     "Anton.Utilities.DependencyInjection.ScopePlans",
     "Anton.Utilities.DependencyInjection.CommandDotNet",
-    "Anton.Utilities.LayeredData",
+    "Anton.Utilities.Trees",
+    "Anton.Utilities.BasicOperations",
+    "Anton.Utilities.Building",
+    "Anton.Utilities.Layers",
+    "Anton.Utilities.Layers.Json",
+    "Anton.Utilities.ScopedConfigs",
+    "Anton.Utilities.Generators",
 })
 EXTERNAL_DEPENDENCY_VERSIONS = {
     "Microsoft.Extensions.DependencyInjection": "10.0.1",
@@ -44,6 +52,7 @@ class PackageMetadataTests(unittest.TestCase):
         *,
         dependencies=None,
         dependency_versions=None,
+        dependency_attributes="",
         files=None,
         omit_files=(),
     ):
@@ -56,8 +65,8 @@ class PackageMetadataTests(unittest.TestCase):
                 dep_version = EXTERNAL_DEPENDENCY_VERSIONS[dep_id]
             else:
                 dep_version = self.expected_versions[dep_id]
-            dep_items.append(f'<dependency id="{dep_id}" version="{dep_version}" />')
-        target_framework = ".NETStandard2.0" if package_id == WRAPPERS_PACKAGE_ID else "net10.0"
+            dep_items.append(f'<dependency id="{dep_id}" version="{dep_version}" {dependency_attributes} />')
+        target_framework = ".NETStandard2.0" if package_id in ANALYZER_PACKAGE_IDS else "net10.0"
         deps_xml = (
             f'<dependencies><group targetFramework="{target_framework}">{"".join(dep_items)}</group></dependencies>'
             if dep_items
@@ -147,6 +156,27 @@ class PackageMetadataTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "lib/net10.0"):
                 package_metadata(wrong_lib, WRAPPERS_PACKAGE_ID)
+
+    def test_every_package_has_to_pass_the_generator_on(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "carrier.nupkg"
+            for package_id in GENERATOR_CARRIERS:
+                version = self.expected_versions[package_id]
+                for attributes, passes in (
+                    ('include="All"', True),
+                    ('exclude="Runtime,Compile"', True),
+                    ('exclude="Build,Analyzers"', False),
+                    ('include="Compile"', False),
+                ):
+                    path.write_bytes(
+                        self._build_fixture_nupkg(package_id, version, dependency_attributes=attributes)
+                    )
+                    with self.subTest(package_id=package_id, attributes=attributes):
+                        if passes:
+                            package_metadata(path, package_id)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "pass on the generator"):
+                                package_metadata(path, package_id)
 
 
 if __name__ == "__main__":

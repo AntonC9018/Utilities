@@ -21,7 +21,13 @@ PACKAGES = (
     ("Anton.Utilities.DependencyInjection.Helpers", "src/Anton.Utilities.DependencyInjection.Helpers/Anton.Utilities.DependencyInjection.Helpers.csproj"),
     ("Anton.Utilities.DependencyInjection.ScopePlans", "src/Anton.Utilities.DependencyInjection.ScopePlans/Anton.Utilities.DependencyInjection.ScopePlans.csproj"),
     ("Anton.Utilities.DependencyInjection.CommandDotNet", "src/Anton.Utilities.DependencyInjection.CommandDotNet/Anton.Utilities.DependencyInjection.CommandDotNet.csproj"),
-    ("Anton.Utilities.LayeredData", "src/Anton.Utilities.LayeredData/Anton.Utilities.LayeredData.csproj"),
+    ("Anton.Utilities.Trees", "src/Anton.Utilities.Trees/Anton.Utilities.Trees.csproj"),
+    ("Anton.Utilities.BasicOperations", "src/Anton.Utilities.BasicOperations/Anton.Utilities.BasicOperations.csproj"),
+    ("Anton.Utilities.Building", "src/Anton.Utilities.Building/Anton.Utilities.Building.csproj"),
+    ("Anton.Utilities.Layers", "src/Anton.Utilities.Layers/Anton.Utilities.Layers.csproj"),
+    ("Anton.Utilities.Layers.Json", "src/Anton.Utilities.Layers.Json/Anton.Utilities.Layers.Json.csproj"),
+    ("Anton.Utilities.ScopedConfigs", "src/Anton.Utilities.ScopedConfigs/Anton.Utilities.ScopedConfigs.csproj"),
+    ("Anton.Utilities.Generators", "src/Anton.Utilities.Generators/SourceGenerator/Generators.SourceGenerator.csproj"),
     ("Anton.Utilities.RichText", "src/Anton.Utilities.RichText/Anton.Utilities.RichText.csproj"),
     ("Anton.Utilities.RichText.Html", "src/Anton.Utilities.RichText.Html/Anton.Utilities.RichText.Html.csproj"),
     ("Anton.Utilities.RichText.Html.Moodle", "src/Anton.Utilities.RichText.Html.Moodle/Anton.Utilities.RichText.Html.Moodle.csproj"),
@@ -30,14 +36,29 @@ PACKAGES = (
     ("Anton.Utilities.Wrappers", "src/Anton.Utilities.Wrappers/SourceGenerator/Wrappers.SourceGenerator.csproj"),
 )
 WRAPPERS_PACKAGE_ID = "Anton.Utilities.Wrappers"
-LAYERED_DATA_PACKAGE_ID = "Anton.Utilities.LayeredData"
+GENERATORS_PACKAGE_ID = "Anton.Utilities.Generators"
+ANALYZER_PACKAGE_IDS = frozenset({WRAPPERS_PACKAGE_ID, GENERATORS_PACKAGE_ID})
+# Whoever installs any of these gets the generator too, so each one has to pass it on.
+GENERATOR_CARRIERS = {
+    "Anton.Utilities.BasicOperations": GENERATORS_PACKAGE_ID,
+    "Anton.Utilities.Building": GENERATORS_PACKAGE_ID,
+    "Anton.Utilities.Layers": "Anton.Utilities.BasicOperations",
+    "Anton.Utilities.Layers.Json": "Anton.Utilities.Layers",
+    "Anton.Utilities.ScopedConfigs": "Anton.Utilities.Layers",
+}
 EXPECTED_DEPENDENCIES = {
     "Anton.Utilities": frozenset(),
     "Anton.Utilities.Parsing": frozenset({"Anton.Utilities"}),
     "Anton.Utilities.DependencyInjection.Helpers": frozenset({"Microsoft.Extensions.DependencyInjection.Abstractions"}),
     "Anton.Utilities.DependencyInjection.ScopePlans": frozenset({"Anton.Utilities.DependencyInjection.Helpers", "Microsoft.Extensions.DependencyInjection.Abstractions"}),
     "Anton.Utilities.DependencyInjection.CommandDotNet": frozenset({"Anton.Utilities.DependencyInjection.ScopePlans", "CommandDotNet", "Microsoft.Extensions.DependencyInjection"}),
-    "Anton.Utilities.LayeredData": frozenset({"Anton.Utilities", "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Options"}),
+    "Anton.Utilities.Trees": frozenset(),
+    "Anton.Utilities.BasicOperations": frozenset({"Anton.Utilities", "Anton.Utilities.Generators"}),
+    "Anton.Utilities.Building": frozenset({"Anton.Utilities.Generators"}),
+    "Anton.Utilities.Layers": frozenset({"Anton.Utilities.BasicOperations", "Anton.Utilities.Trees"}),
+    "Anton.Utilities.Layers.Json": frozenset({"Anton.Utilities.Layers", "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Options"}),
+    "Anton.Utilities.ScopedConfigs": frozenset({"Anton.Utilities.Layers", "Microsoft.Extensions.DependencyInjection.Abstractions"}),
+    "Anton.Utilities.Generators": frozenset(),
     "Anton.Utilities.RichText": frozenset({"Anton.Utilities"}),
     "Anton.Utilities.RichText.Html": frozenset({"Anton.Utilities.RichText"}),
     "Anton.Utilities.RichText.Html.Moodle": frozenset({"Anton.Utilities.RichText.Html"}),
@@ -82,14 +103,23 @@ def required_package_files(package_id):
             "lib/netstandard2.0/Wrappers.Shared.dll",
             "README.md",
         }
-    files = {f"lib/net10.0/{package_id}.dll", "README.md"}
-    if package_id == LAYERED_DATA_PACKAGE_ID:
-        files |= {
-            "analyzers/dotnet/cs/LayeredData.SourceGenerator.dll",
-            "analyzers/dotnet/cs/LayeredData.Shared.dll",
+    if package_id == GENERATORS_PACKAGE_ID:
+        return {
+            "analyzers/dotnet/cs/Generators.SourceGenerator.dll",
+            "analyzers/dotnet/cs/Generators.Shared.dll",
             "analyzers/dotnet/cs/Anton.SourceGeneration.dll",
+            "README.md",
         }
-    return files
+    return {f"lib/net10.0/{package_id}.dll", "README.md"}
+
+
+def passes_on_analyzers(dependency):
+    """Says whether whoever installs the package also gets the analyzers of the dependency."""
+    include = dependency.get("include") or "All"
+    exclude = dependency.get("exclude") or ""
+    included = {part.strip().lower() for part in include.split(",")}
+    excluded = {part.strip().lower() for part in exclude.split(",")}
+    return bool(included & {"all", "analyzers"}) and not excluded & {"all", "analyzers"}
 
 
 def package_metadata(path, expected_package_id, expected_versions=None):
@@ -106,15 +136,16 @@ def package_metadata(path, expected_package_id, expected_versions=None):
         version = metadata.findtext("n:version", namespaces=ns)
         repository = metadata.find("n:repository", ns)
         commit = repository.get("commit") if repository is not None else None
-        dependencies = {
-            dep.get("id"): dep.get("version")
+        dependency_elements = {
+            dep.get("id"): dep
             for dep in metadata.findall(".//n:dependency", ns)
             if dep.get("id")
         }
+        dependencies = {dep_id: dep.get("version") for dep_id, dep in dependency_elements.items()}
         entry_names = set(entries)
         required = required_package_files(expected_package_id)
         require(required <= entry_names, f"Missing required package files in {path.name}: {required - entry_names}")
-        if expected_package_id == WRAPPERS_PACKAGE_ID:
+        if expected_package_id in ANALYZER_PACKAGE_IDS:
             require(
                 not any(name.startswith("lib/net10.0/") for name in entry_names),
                 f"{expected_package_id} must not contain lib/net10.0/ assemblies",
@@ -126,6 +157,12 @@ def package_metadata(path, expected_package_id, expected_versions=None):
         set(dependencies) == expected_deps,
         f"Unexpected dependencies for {expected_package_id}: expected {sorted(expected_deps)}, found {dependencies}",
     )
+    carrier = GENERATOR_CARRIERS.get(expected_package_id)
+    if carrier is not None:
+        require(
+            passes_on_analyzers(dependency_elements[carrier]),
+            f"{expected_package_id} must pass on the generator that comes with {carrier}",
+        )
     if expected_versions is not None:
         for dep_id, dep_version in dependencies.items():
             if dep_id in expected_versions:
@@ -149,6 +186,8 @@ def smoke_test(packages_by_id, versions_by_id):
         package_references = "\n".join(
             f'    <PackageReference Include="{package_id}" Version="{versions_by_id[package_id]}" />'
             for package_id, _ in PACKAGES
+            # Nobody installs it, the other packages bring it along.
+            if package_id != GENERATORS_PACKAGE_ID
         )
         csproj = f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -168,18 +207,22 @@ def smoke_test(packages_by_id, versions_by_id):
         program = """using System.Text;
 using System.Text.Json;
 using Anton.Utilities;
+using Anton.Utilities.BasicOperations;
+using Anton.Utilities.Building;
 using Anton.Utilities.DependencyInjection.CommandDotNet;
 using Anton.Utilities.DependencyInjection.Helpers;
 using Anton.Utilities.DependencyInjection.ScopePlans;
 using Anton.Utilities.Json;
-using Anton.Utilities.LayeredData;
-using Anton.Utilities.LayeredData.TreeEnumeration;
+using Anton.Utilities.Layers;
+using Anton.Utilities.Layers.Json;
 using Anton.Utilities.Parsing;
 using Anton.Utilities.RichText;
 using Anton.Utilities.RichText.Docx;
 using Anton.Utilities.RichText.Html;
 using Anton.Utilities.RichText.Html.Moodle;
 using Anton.Utilities.RichText.Markdown;
+using Anton.Utilities.ScopedConfigs;
+using Anton.Utilities.Trees;
 using Anton.Utilities.Wrappers;
 using CommandDotNet;
 using Microsoft.Extensions.DependencyInjection;
@@ -313,7 +356,29 @@ using var layeredScope = layeredProvider.CreateScope();
 var calendar = layeredScope.ServiceProvider.GetRequiredService<DataProvider<BuiltCalendarConfig>>().Get();
 if (calendar is not { Name: "Lessons", Threshold.Value: 17, Reminders: [{ Minutes: 5 }] })
 {
-    throw new InvalidOperationException("Layered data check failed.");
+    throw new InvalidOperationException("Scoped configs check failed.");
+}
+
+var stack = new LayerStack();
+var history = new LayerHistory();
+stack.Add(new("Defaults")).Builder<CalendarConfig>().Value().Name = "From the defaults";
+stack.Add(new("Flags")).Builder<CalendarConfig>().Edit(edit =>
+{
+    edit.Name = "From the flags";
+    edit.Threshold = sampleId;
+});
+var combined = stack.ConstructValue<CalendarConfig>(notes: history)!;
+if (combined.Build().Name != "From the flags" || history.Count != 3)
+{
+    throw new InvalidOperationException("Layers check failed.");
+}
+
+var saved = new MemoryStream();
+await new LayerSerializer([ConsumerLayeredData.Json]).SerializeValues(stack, saved);
+var savedJson = Encoding.UTF8.GetString(saved.ToArray());
+if (!savedJson.Contains("From the defaults", StringComparison.Ordinal))
+{
+    throw new InvalidOperationException($"Unexpected layers JSON: {savedJson}");
 }
 
 Console.WriteLine($"OK:{sb}");
@@ -376,7 +441,7 @@ public sealed partial class CourseMarker;
 sealed class CourseHelper(TreeBuilder tree) : MarkerDataHelperBase<CourseMarker>
 {
     public override CourseMarker GetMarkerData(IServiceProvider sp) => new();
-    public override NodePath? GetCurrentPath(CourseMarker marker) => new([tree.BaseNode, tree.BaseNode.ChildNodes[0]]);
+    public override NodePath<MutableNode>? GetCurrentPath(CourseMarker marker) => new([tree.BaseNode, tree.BaseNode.ChildNodes[0]]);
 }
 
 [Wrapper(OptionalType = typeof(OptionalX))]
