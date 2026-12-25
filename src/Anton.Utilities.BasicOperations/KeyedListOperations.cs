@@ -15,13 +15,7 @@ public sealed class KeyedListOperations<T>(
 
     public override List<T> Copy(List<T> from)
     {
-        var ret = new List<T>(from.Count);
-        foreach (var item in from)
-        {
-            var checkedItem = NotNull(item);
-            ret.Add(operations.Copy(checkedItem));
-        }
-        return ret;
+        return Merge(from: from, into: null, context: default);
     }
 
     public override List<T> Merge(

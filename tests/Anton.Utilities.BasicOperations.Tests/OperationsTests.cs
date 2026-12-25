@@ -48,6 +48,24 @@ public sealed class OperationsTests
     }
 
     [Fact]
+    public void ACopyMergesRepeatedKeysLikeMergingDoes()
+    {
+        var from = new Course
+        {
+            Lessons = [Lesson(name: "x", hour: 1), Lesson(name: "x", hour: 2)],
+        };
+
+        var copied = Operations.Copy(from);
+        var merged = Operations.Merge(from: from, into: null);
+
+        var copiedLesson = Assert.Single(copied.Lessons);
+        var mergedLesson = Assert.Single(merged.Lessons);
+        Assert.Equal(expected: 2, actual: copiedLesson.Hour);
+        Assert.Equal(expected: 2, actual: mergedLesson.Hour);
+        Assert.Equal(expected: 1, actual: from.Lessons[0].Hour);
+    }
+
+    [Fact]
     public void ResettingLeavesTheObjectAsNew()
     {
         var course = new Course
