@@ -52,6 +52,8 @@ property of a list item or a nested class. Setting a `List<T>?` to `[]` clears t
 - `[OpenHierarchy]` on a base type lets each project add its own implementations. Values of the same
   type merge, and one of a different type replaces the other. A class that merges without this
   attribute can't hold an object of a derived class.
+- Objects can nest, but not point back at each other: a child with a `Parent` needs `[Immutable]` on
+  that property. Otherwise the objects never end, and you get an `InsufficientExecutionStackException`.
 - `[MergeMethod(nameof(Method))]` merges one property with your method.
 
 To replace a generated part of a class, mark a method in it with `[Merge]`, `[Copy]`, `[Empty]` or

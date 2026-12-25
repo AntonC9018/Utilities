@@ -29,6 +29,8 @@ internal sealed class EmissionContext(ModuleModel module)
     public HandwrittenInstances Handwritten { get; } = new(module);
     public SharedMappers SharedMappers { get; } = new(module);
 
+    public RecursiveTypes RecursiveTypes { get; } = new(module);
+
     public ObjectWriter Objects { get; } = new(
         compilation: module.Compilation,
         generatedNamespace: module.Namespace);

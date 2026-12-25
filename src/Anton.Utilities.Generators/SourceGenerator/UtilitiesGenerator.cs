@@ -66,7 +66,7 @@ public sealed class UtilitiesGenerator : IIncrementalGenerator
             return GeneratorOutput.Empty;
         }
 
-        var files = new ModuleEmitter(module).Emit();
+        var files = new ModuleEmitter(module: module, cancellationToken: cancellationToken).Emit();
         return new(Files: files, Diagnostics: module.Diagnostics);
     }
 }

@@ -29,6 +29,11 @@ public sealed class KeyedListOperations<T>(
         List<T>? into,
         OperationContext context)
     {
+        if (ReferenceEquals(objA: from, objB: into))
+        {
+            return from;
+        }
+
         into ??= [];
         var indices = new Dictionary<T, int>(capacity: into.Count + from.Count, comparer: comparer);
         for (int i = 0; i < into.Count; i++)

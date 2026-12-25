@@ -28,6 +28,14 @@ public sealed class Meeting
     [Key] public int? Day { get; set; }
 }
 
+[GenerateOperations]
+public sealed class Folder
+{
+    [Key] public string? Name { get; set; }
+    public List<Folder>? Folders { get; set; }
+    [Immutable] public Folder? Parent { get; set; }
+}
+
 public sealed class Address
 {
     public string? Street { get; set; }

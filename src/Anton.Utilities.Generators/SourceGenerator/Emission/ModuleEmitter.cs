@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 namespace Anton.Utilities.Generators.Emission;
 
 /// <summary>Writes all files of one project.</summary>
-internal sealed class ModuleEmitter(ModuleModel module)
+internal sealed class ModuleEmitter(ModuleModel module, CancellationToken cancellationToken)
 {
     private readonly ImmutableArray<GeneratedFile>.Builder _files = ImmutableArray.CreateBuilder<GeneratedFile>();
     private readonly EmissionContext _context = new(module);
@@ -111,6 +111,7 @@ internal sealed class ModuleEmitter(ModuleModel module)
 
     private void Add(string name, string? text)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (text is null)
         {
             return;

@@ -55,6 +55,15 @@ public sealed class BuildingTests
     }
 
     [Fact]
+    public void ObjectsThatPointAtEachOtherAreRefused()
+    {
+        var category = new Category();
+        category.Categories.Add(category);
+
+        Assert.Throws<InsufficientExecutionStackException>(() => category.Build());
+    }
+
+    [Fact]
     public void TheMapperCanBePassedAround()
     {
         IDataMapper<OrderLine, BuiltOrderLine> mapper = OrderLineMapper.Instance;
@@ -68,6 +77,12 @@ public sealed class BuildingTests
 
         Assert.Equal(expected: 2, actual: built.Count);
     }
+}
+
+[Built]
+public sealed class Category
+{
+    public List<Category> Categories { get; set; } = [];
 }
 
 [Built]

@@ -73,6 +73,7 @@ internal sealed class BuiltEmitter(EmissionContext context)
             writer.WriteLine($"public {built.FullName} Map({typeName} input)");
             using (writer.WriteBlock())
             {
+                context.RecursiveTypes.WriteStackCheck(writer: writer, type: type);
                 writer.WriteLine($"var built = new {built.FullName}");
                 using (writer.WriteBlock(";"))
                 {

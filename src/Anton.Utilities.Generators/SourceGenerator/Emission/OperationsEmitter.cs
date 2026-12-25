@@ -167,6 +167,7 @@ internal sealed class OperationsEmitter(EmissionContext context)
 
     private void WriteGeneratedMerge(IndentedTextWriter writer, LayeredTypeModel model)
     {
+        context.RecursiveTypes.WriteStackCheck(writer: writer, type: model.Type);
         if (model.Roles.Merge is { } merge)
         {
             string name = merge.EscapedName();
@@ -417,6 +418,7 @@ internal sealed class OperationsEmitter(EmissionContext context)
 
     private void WriteGeneratedCopy(IndentedTextWriter writer, LayeredTypeModel model)
     {
+        context.RecursiveTypes.WriteStackCheck(writer: writer, type: model.Type);
         if (model.Roles.Copy is { } copy)
         {
             string name = copy.EscapedName();
