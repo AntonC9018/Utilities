@@ -7,6 +7,11 @@ namespace Anton.Utilities.Generators.Emission;
 /// <summary>Writes the members of <c>IKeyEqualityComparer</c>.</summary>
 internal static class KeyEmitter
 {
+    private const string ItemKey = EmissionContext.Operations + ".ItemKey";
+
+    /// <summary>The struct with all the parts of a key that has several.</summary>
+    private const string KeyParts = "KeyParts";
+
     public static void WriteGenerated(IndentedTextWriter writer, KeyModel key)
     {
         string type = key.Type.FullName();
@@ -37,21 +42,35 @@ internal static class KeyEmitter
             writer.WriteLine("return ret.ToHashCode();");
         }
 
-        // Messages have to read the same everywhere.
-        var texts = key.Parts.Select((_, i) => $"{{KeyPart{i}(item)}}");
-        string text = string.Join(separator: ", ", texts);
-        writer.WriteLine();
-        writer.WriteLine($"public string KeyText({type} item)");
-        using (writer.WriteBlock())
-        {
-            writer.WriteLine($"return string.Create(global::System.Globalization.CultureInfo.InvariantCulture, $\"{text}\");");
-        }
+        WriteKeyOf(writer: writer, key: key);
 
         for (int i = 0; i < key.Parts.Length; i++)
         {
             var part = key.Parts[i];
             writer.WriteLine();
             writer.WriteLine($"private static {part.Type.DeclaredName()} KeyPart{i}({type} x) => {part.Expression};");
+        }
+    }
+
+    private static void WriteKeyOf(IndentedTextWriter writer, KeyModel key)
+    {
+        string parts = string.Join(separator: ", ", key.Parts.Select((_, i) => $"KeyPart{i}(item)"));
+        bool isSingle = key.Parts.Length == 1;
+        string value = isSingle ? parts : $"new {KeyParts}({parts})";
+        writer.WriteLine();
+        writer.WriteLine($"public {ItemKey} KeyOf({key.Type.FullName()} item) => {ItemKey}.Of({value});");
+        if (isSingle)
+        {
+            return;
+        }
+
+        string members = string.Join(separator: ", ", key.Parts.Select((x, i) => $"{x.Type.DeclaredName()} Part{i}"));
+        string text = string.Join(separator: ", ", key.Parts.Select((_, i) => $"{{Part{i}}}"));
+        writer.WriteLine();
+        writer.WriteLine($"private readonly record struct {KeyParts}({members})");
+        using (writer.WriteBlock())
+        {
+            writer.WriteLine($"public override string ToString() => string.Create(global::System.Globalization.CultureInfo.InvariantCulture, $\"{text}\");");
         }
     }
 
@@ -68,7 +87,7 @@ internal static class KeyEmitter
         writer.WriteLine();
         writer.WriteLine($"public int GetHashCode({name} x) => {comparer}.GetHashCode(x);");
         writer.WriteLine();
-        writer.WriteLine($"public string KeyText({name} item) => {comparer}.KeyText(item);");
+        writer.WriteLine($"public {ItemKey} KeyOf({name} item) => {comparer}.KeyOf(item);");
     }
 
     private static string Comparer(KeyPart part)

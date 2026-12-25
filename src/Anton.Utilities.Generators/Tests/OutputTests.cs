@@ -134,12 +134,28 @@ public sealed class OutputTests
         "C.Operations",
         "IOperations.Instance.Merge(")]
     [InlineData(
-        "public class I { } public class K : IKeyEqualityComparer<I> { public bool Equals(I? x, I? y) => true; public int GetHashCode(I x) => 1; } public class M : IMerger<I>, IBasicOperations<I> { public I Merge(I from, I? into, OperationContext context) => from; public I Copy(I from) => from; public I? Reset(I? x) => x; public I Empty() => new(); }",
+        "public class I { } public class K : IKeyEqualityComparer<I> { public bool Equals(I? x, I? y) => true; public int GetHashCode(I x) => 1; public ItemKey KeyOf(I x) => ItemKey.Of(1); } public class M : IMerger<I>, IBasicOperations<I> { public I Merge(I from, I? into, OperationContext context) => from; public I Copy(I from) => from; public I? Reset(I? x) => x; public I Empty() => new(); }",
         "[LayeredData] public sealed partial class C { public List<I> X { get; set; } = []; }",
         "C.Operations",
         "IOperations.List.Merge(")]
     [InlineData(
         "[GenerateOperations] public class I { } public class B { } public class M : IDataMapper<I, B> { public B Map(I x) => new(); }",
+        "[LayeredData] public sealed partial class C { public I? X { get; set; } }",
+        "C.Built",
+        "required global::B X")]
+    // Mappers that only their own project can create
+    [InlineData(
+        "[GenerateOperations] public class I { } public class B { } public class M : IDataMapper<I, B> { internal M() { } public B Map(I x) => new(); }",
+        "[LayeredData] public sealed partial class C { public I? X { get; set; } }",
+        "C.Built",
+        "required global::B X")]
+    [InlineData(
+        "[GenerateOperations] public class I { } public class B { } public class M : IDataMapper<I, B> { private M() { } internal static M Instance { get; } = new(); public B Map(I x) => new(); }",
+        "[LayeredData] public sealed partial class C { public I? X { get; set; } }",
+        "C.Built",
+        "required global::B X")]
+    [InlineData(
+        "[GenerateOperations] public class I { } public class B { } internal class M : IDataMapper<I, B> { public B Map(I x) => new(); }",
         "[LayeredData] public sealed partial class C { public I? X { get; set; } }",
         "C.Built",
         "required global::B X")]

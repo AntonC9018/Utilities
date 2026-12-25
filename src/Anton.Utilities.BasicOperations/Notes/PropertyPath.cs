@@ -21,12 +21,16 @@ public abstract class PropertyPath : IEquatable<PropertyPath>
 
     public PropertyPath Property(string name) => new PropertySegment(parent: this, name: name);
 
+    public PropertyPath Item(ItemKey key) => new ItemSegment(parent: this, key: key);
+
+    /// <summary>Items without a key are told apart by their whole value.</summary>
     public PropertyPath Item<T>(T item, IEqualityComparer<T> comparer)
     {
-        return new ItemSegment<T>(
-            parent: this,
-            item: item,
-            comparer: comparer);
+        if (comparer is IKeyEqualityComparer<T> keys)
+        {
+            return Item(keys.KeyOf(item));
+        }
+        return Item(ItemKey.Of(value: item, comparer: comparer));
     }
 
     /// <summary>Continues this path with one that starts where this one ends.</summary>
@@ -124,35 +128,19 @@ public abstract class PropertyPath : IEquatable<PropertyPath>
         }
     }
 
-    private sealed class ItemSegment<T>(
-        PropertyPath parent,
-        T item,
-        IEqualityComparer<T> comparer)
-        : PropertyPath(parent)
+    private sealed class ItemSegment(PropertyPath parent, ItemKey key) : PropertyPath(parent)
     {
-        private readonly T _item = item;
+        private readonly ItemKey _key = key;
 
-        private protected override PropertyPath WithParent(PropertyPath parent)
-        {
-            return new ItemSegment<T>(
-                parent: parent,
-                item: _item,
-                comparer: comparer);
-        }
-
-        private protected override bool SegmentEquals(PropertyPath other)
-        {
-            return other is ItemSegment<T> segment && comparer.Equals(x: segment._item, y: _item);
-        }
-
-        private protected override int SegmentHashCode() => _item is null ? 0 : comparer.GetHashCode(_item);
+        private protected override PropertyPath WithParent(PropertyPath parent) => new ItemSegment(parent: parent, key: _key);
+        private protected override bool SegmentEquals(PropertyPath other) => other is ItemSegment item && item._key.Equals(_key);
+        private protected override int SegmentHashCode() => _key.GetHashCode();
 
         private protected override void WriteSegment(StringBuilder output)
         {
-            string? text = comparer is IKeyEqualityComparer<T> keys ? keys.KeyText(_item) : _item?.ToString();
             _ = output
                 .Append('[')
-                .Append(text)
+                .Append(_key.ToString())
                 .Append(']');
         }
     }

@@ -11,12 +11,20 @@ public sealed class Course
     public List<Lesson> Lessons { get; set; } = [];
     public List<ITask>? Tasks { get; set; }
     public int[]? Rooms { get; set; }
+    public List<Meeting>? Meetings { get; set; }
 }
 
 public sealed class Place
 {
     public string? City { get; set; }
     public Address? Address { get; set; }
+    public List<string> Halls { get; set; } = [];
+}
+
+public sealed class Meeting
+{
+    [Key] public string? Topic { get; set; }
+    [Key] public int? Day { get; set; }
 }
 
 public sealed class Address

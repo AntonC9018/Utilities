@@ -74,10 +74,10 @@ public sealed class OperationsTests
         var sameLesson = Lesson(name: "x", hour: 2);
 
         bool areEqual = comparer.Equals(lesson, sameLesson);
-        string keyText = comparer.KeyText(lesson);
+        var key = comparer.KeyOf(lesson);
 
         Assert.True(areEqual);
-        Assert.Equal(expected: "x", actual: keyText);
+        Assert.Equal(expected: "x", actual: key.ToString());
     }
 
     [Fact]

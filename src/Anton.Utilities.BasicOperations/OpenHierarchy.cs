@@ -92,10 +92,11 @@ public sealed class OpenHierarchyOperations<TRoot> : IMerger<TRoot>, IBasicOpera
         return HashCode.Combine(value1: obj.GetType(), value2: keyHash);
     }
 
-    public string KeyText(TRoot item)
+    public ItemKey KeyOf(TRoot item)
     {
         var member = MemberOf(item);
-        return member.KeyText(item);
+        var key = member.KeyOf(item);
+        return ItemKey.Of(new MemberKey(Type: item.GetType(), Key: key));
     }
 
     private Member MemberOf(TRoot value)
@@ -103,6 +104,12 @@ public sealed class OpenHierarchyOperations<TRoot> : IMerger<TRoot>, IBasicOpera
         var type = value.GetType();
         return _members.GetValueOrDefault(type)
             ?? throw new UnknownHierarchyTypeException(root: typeof(TRoot), type: type);
+    }
+
+    /// <summary>Items of different types are different, even when their keys are equal.</summary>
+    private readonly record struct MemberKey(Type Type, ItemKey Key)
+    {
+        public override string ToString() => Key.ToString();
     }
 
     private abstract class Member
@@ -116,7 +123,7 @@ public sealed class OpenHierarchyOperations<TRoot> : IMerger<TRoot>, IBasicOpera
 
         public abstract bool KeyEquals(TRoot x, TRoot y);
         public abstract int KeyHashCode(TRoot value);
-        public abstract string KeyText(TRoot value);
+        public abstract ItemKey KeyOf(TRoot value);
     }
 
     private sealed class Member<T>(
@@ -143,6 +150,6 @@ public sealed class OpenHierarchyOperations<TRoot> : IMerger<TRoot>, IBasicOpera
 
         public override bool KeyEquals(TRoot x, TRoot y) => Comparer.Equals(x: (T) x, y: (T) y);
         public override int KeyHashCode(TRoot value) => Comparer.GetHashCode((T) value);
-        public override string KeyText(TRoot value) => Comparer.KeyText((T) value);
+        public override ItemKey KeyOf(TRoot value) => Comparer.KeyOf((T) value);
     }
 }

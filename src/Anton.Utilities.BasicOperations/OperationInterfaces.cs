@@ -28,8 +28,7 @@ public interface IBasicOperations<T>
 /// <summary>Tells whether two list items are the same item in different values.</summary>
 public interface IKeyEqualityComparer<in T> : IEqualityComparer<T>
 {
-    /// <summary>What to call the item in messages.</summary>
-    string KeyText(T item) => item?.ToString() ?? "";
+    ItemKey KeyOf(T item);
 }
 
 /// <summary>Everything the generator writes for a class with properties.</summary>

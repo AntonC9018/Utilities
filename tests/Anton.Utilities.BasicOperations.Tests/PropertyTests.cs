@@ -48,6 +48,23 @@ public sealed class PropertyTests
         Assert.Equal(expected: "Main", actual: course.Backup!.Address!.Street);
     }
 
+    [Fact]
+    public void ResettingDoesNotCreateTheObjectAroundTheProperty()
+    {
+        var halls = CourseProperties.Backup.Then(PlaceProperties.Halls);
+        var course = new Course();
+
+        halls.Reset(course);
+        Assert.Null(course.Backup);
+
+        course.Backup = new()
+        {
+            Halls = ["A"],
+        };
+        halls.Reset(course);
+        Assert.Empty(course.Backup.Halls);
+    }
+
     [Theory]
     [InlineData("Title", "Title")]
     [InlineData("title", "Title")]
@@ -82,6 +99,7 @@ public sealed class PropertyTests
                 "list of Lesson",
                 "list of ITask",
                 "Int32[]",
+                "list of Meeting",
             ],
             actual: kinds);
     }
@@ -106,6 +124,25 @@ public sealed class PropertyTests
         Assert.NotEqual(expected: first, actual: other);
         Assert.True(first.StartsWith(lessons));
         Assert.False(lessons.StartsWith(first));
+    }
+
+    [Fact]
+    public void APathKeepsTheKeyThatTheItemHad()
+    {
+        var meeting = new Meeting
+        {
+            Topic = "exam",
+            Day = 5,
+        };
+        var path = CourseProperties.Meetings.Path.Item(item: meeting, comparer: MeetingOperations.Instance);
+        var same = CourseProperties.Meetings.Path.Item(item: meeting, comparer: MeetingOperations.Instance);
+
+        meeting.Day = 6;
+        var moved = CourseProperties.Meetings.Path.Item(item: meeting, comparer: MeetingOperations.Instance);
+
+        Assert.Equal(expected: "Meetings[exam, 5]", actual: path.ToString());
+        Assert.Equal(expected: same, actual: path);
+        Assert.NotEqual(expected: moved, actual: path);
     }
 
     [Fact]
